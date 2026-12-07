@@ -826,8 +826,9 @@ function persist(){
 }
 
 const ui = {tab:'schedule', dayId:null, storeSearch:'', storeFilter:'all', refining:false, homeBusy:false,
+  adv:{postal:'', city:'', area:'all', due:'all', weekday:'all', time:'all', noCoords:false},
   statMode:'days', statMonth:todayVienna().slice(0,7)};
-const sheetCtx = {render:null, onInput:null, onModel:null};
+const sheetCtx = {render:null, onInput:null, onModel:null, afterClose:null};
 const alertCtx = {onOk:null};
 const draft = {};
 const resDraft = {mode:'order', amount:'', newDate:'', note:''};
@@ -1089,8 +1090,10 @@ function renderSheet(){
     + `<div class="sheet" role="dialog" aria-modal="true"><div class="grabber"></div>${sheetCtx.render()}</div>`;
 }
 function closeSheet(){
-  sheetCtx.render=null; sheetCtx.onInput=null; sheetCtx.onModel=null;
+  const after=sheetCtx.afterClose;
+  sheetCtx.render=null; sheetCtx.onInput=null; sheetCtx.onModel=null; sheetCtx.afterClose=null;
   renderSheet();
+  if(after) after();
 }
 function showAlert(title, message, onOk){
   alertCtx.onOk=onOk||null;
@@ -1431,6 +1434,33 @@ function statsHTML(){
    ================================================================== */
 const FILTERS=[['all','Все'],['due','Пора ехать'],['vienna','Вена'],['tour','За Веной']];
 
+function advActiveCount(){
+  const a=ui.adv;
+  return [a.postal.trim(), a.city.trim(), a.area!=='all', a.due!=='all', a.weekday!=='all', a.time!=='all', a.noCoords]
+    .filter(Boolean).length;
+}
+function storeMatchesAdv(s, today){
+  const a=ui.adv;
+  const postal=(s.postalCode||'').replace(/\s/g,'');
+  if(a.postal.trim() && !postal.startsWith(a.postal.trim().replace(/\s/g,''))) return false;
+  if(a.city.trim() && !norm(s.city).includes(norm(a.city.trim()))) return false;
+  const vienna=isInVienna(s);
+  const near=!vienna && hasXY({lat:s.latitude,lng:s.longitude}) && dist(VIENNA_C,{lat:s.latitude,lng:s.longitude})<=NEAR_KM*1000;
+  if(a.area==='vienna' && !vienna) return false;
+  if(a.area==='near' && !near) return false;
+  if(a.area==='far' && (vienna || near)) return false;
+  if(a.due!=='all'){
+    const d=daysBetween(today, nextDue(s,today));
+    if(a.due==='overdue' && !(d<0)) return false;
+    if(a.due==='now' && d!==0) return false;
+    if(a.due==='week' && !(d>=0 && d<=7)) return false;
+    if(a.due==='later' && !(d>7)) return false;
+  }
+  if(a.weekday!=='all' && !(s.preferredWeekdays||[]).includes(Number(a.weekday))) return false;
+  if(a.time!=='all' && s.timePreference!==a.time) return false;
+  if(a.noCoords && s.latitude!=null && s.longitude!=null) return false;
+  return true;
+}
 function storeListHTML(){
   const q=ui.storeSearch.trim().toLowerCase();
   const today=todayVienna();
@@ -1439,16 +1469,17 @@ function storeListHTML(){
     const hay=[s.legalName,s.shopName,s.city,s.street,s.postalCode].join(' ').toLowerCase();
     if(q && !hay.includes(q)) return false;
     switch(ui.storeFilter){
-      case 'due':    return daysBetween(today, nextDue(s,today)) <= 0;
-      case 'vienna': return isInVienna(s);
-      case 'tour':   return !isInVienna(s);
-      default:       return true;
+      case 'due':    if(daysBetween(today, nextDue(s,today)) > 0) return false; break;
+      case 'vienna': if(!isInVienna(s)) return false; break;
+      case 'tour':   if(isInVienna(s)) return false; break;
+      default: break;
     }
+    return storeMatchesAdv(s, today);
   }).sort((a,b)=>{
     const da=nextDue(a,today), db=nextDue(b,today);
     return da<db?-1:(da>db?1:0);
   });
-  if(!list.length) return `<div class="empty" style="padding:32px"><p>Ничего не найдено</p></div>`;
+  if(!list.length) return `<div class="empty" style="padding:32px"><p>Ничего не найдено</p>${advActiveCount()?'<button class="btn-plain" data-act="adv-reset-list">Сбросить фильтры</button>':''}</div>`;
   return `<div class="group">${list.map(s=>{
     const due=dueLabel(s,today);
     const red=isOverdue(s) || due==='пора ехать';
@@ -1463,6 +1494,24 @@ function storeListHTML(){
   }).join('')}</div>`;
 }
 
+function advHTML(){
+  const a=ui.adv;
+  const sel=(model, opts, val)=>`<select data-model="${model}">${opts.map(([v,l])=>`<option value="${v}" ${String(val)===v?'selected':''}>${l}</option>`).join('')}</select>`;
+  return `<div class="sheet-h"><button class="blue-btn" data-act="adv-reset" style="font-weight:400">Сбросить</button>`
+    + `<span>Фильтры</span><button class="blue-btn" data-act="adv-done">Готово</button></div>`
+    + `<div class="section-h">Адрес</div><div class="group" style="margin:0 16px">`
+    + field('Индекс начинается с','adv.postal',a.postal,{inputmode:'numeric', placeholder:'например 1100'})
+    + field('Город','adv.city',a.city,{placeholder:'Wien, Graz…'})
+    + `<div class="field"><label>Район</label>${sel('adv.area',[['all','Любой'],['vienna','Вена'],['near','Соседние города'],['far','Дальше 60 км']],a.area)}</div>`
+    + `<div class="row"><span>Без точки на карте</span><input type="checkbox" class="switch" data-model="adv.noCoords" data-kind="bool" ${a.noCoords?'checked':''}></div>`
+    + `</div>`
+    + `<div class="section-h">Заказ и визит</div><div class="group" style="margin:0 16px">`
+    + `<div class="field"><label>Срочность</label>${sel('adv.due',[['all','Любая'],['overdue','Просрочен'],['now','Пора ехать'],['week','В ближайшие 7 дней'],['later','Позже']],a.due)}</div>`
+    + `<div class="field"><label>День недели</label>${sel('adv.weekday',[['all','Любой'],['1','Понедельник'],['2','Вторник'],['3','Среда'],['4','Четверг'],['5','Пятница']],a.weekday)}</div>`
+    + `<div class="field"><label>Время</label>${sel('adv.time',[['all','Любое'],['morning','Утро'],['afternoon','После обеда'],['any','Не важно']],a.time)}</div>`
+    + `</div>`
+    + `<div class="foot" style="padding-top:12px">Фильтры действуют только на список магазинов, график не меняется.</div>`;
+}
 function storesHTML(){
   const header=`<header class="header"><h1>Магазины</h1>`
     + `<button class="blue-btn" data-act="store-menu" style="font-size:22px;line-height:1">⋯</button></header>`;
@@ -1472,7 +1521,9 @@ function storesHTML(){
       `<button class="btn-primary" data-act="edit-store">Добавить магазин</button>`
       + `<button class="btn-plain" data-act="import-open">Вставить список</button>`);
   }
-  const chips=FILTERS.map(([id,label])=>
+  const n=advActiveCount();
+  const chips=`<button class="chip ${n?'on':''}" data-act="adv-open">Фильтры${n?` · ${n}`:''}</button>`
+    + FILTERS.map(([id,label])=>
     `<button class="chip ${ui.storeFilter===id?'on':''}" data-act="store-filter" data-filter="${id}">${label}</button>`).join('');
   return header
     + `<div class="search"><input data-input="store-search" placeholder="Название, город, адрес" value="${esc(ui.storeSearch)}"></div>`
@@ -1576,7 +1627,7 @@ function openStoreEditor(id){
   openSheet(editorHTML);
   sheetCtx.onModel = updateSaveState;
 }
-function draftValid(){ return draft.legalName.trim() && draft.city.trim(); }
+function draftValid(){ return !!draft.legalName.trim(); }
 function updateSaveState(){
   const b=document.getElementById('saveBtn');
   if(b) b.disabled = !draftValid() || b.dataset.busy==='1';
@@ -1596,7 +1647,7 @@ function editorHTML(){
     + field('Вывеска, если отличается','draft.shopName',d.shopName)
     + field('Улица и дом','draft.street',d.street)
     + field('Индекс','draft.postalCode',d.postalCode,{inputmode:'numeric'})
-    + field('Город','draft.city',d.city)
+    + field('Город (необязательно)','draft.city',d.city,{placeholder:'Wien, Graz…'})
     + `</div>`
     + `<div class="section-h">Как часто заказ</div>`
     + `<div class="group">`
@@ -1797,6 +1848,7 @@ function rootObj(path){
     : root==='res' ? resDraft
     : root==='off' ? offDraft
     : root==='move' ? moveDraft
+    : root==='adv' ? ui.adv
     : root==='plan' ? currentPlan()
     : null;
   return {obj, key};
@@ -2011,6 +2063,10 @@ const ACTS = {
 
   /* stores */
   'store-filter'(el){ ui.storeFilter=el.dataset.filter; render(); },
+  'adv-open'(){ sheetCtx.afterClose=()=>render(); openSheet(advHTML); },
+  'adv-reset'(){ Object.assign(ui.adv,{postal:'',city:'',area:'all',due:'all',weekday:'all',time:'all',noCoords:false}); renderSheet(); },
+  'adv-done'(){ closeSheet(); },
+  'adv-reset-list'(){ Object.assign(ui.adv,{postal:'',city:'',area:'all',due:'all',weekday:'all',time:'all',noCoords:false}); render(); },
   'store-menu'(){
     openSheet(()=>menuHTML('', '', [
       {label:'Добавить магазин', act:'edit-store'},
