@@ -153,6 +153,33 @@ const BIG = 2.5e17;
 const WALK_KMH = 4.8;     /* скорость пешком */
 const WALK_MAX = 10;      /* пешком, если дорога занимает не больше 10 минут */
 
+const VIENNA_C = {lat:48.2082, lng:16.3738};
+const NEAR_KM = 60;   /* «соседние города» — не дальше 60 км от центра Вены */
+const REGION_GROUPS = [
+  ['грац','graz'], ['линц','linz'], ['зальцбург','salzburg'],
+  ['санкт пёльтен','st. pölten','st pölten','sankt pölten'],
+  ['братислава','bratislava'], ['брно','brno'], ['будапешт','budapest'],
+  ['мюнхен','münchen','munich'], ['инсбрук','innsbruck'], ['клагенфурт','klagenfurt'],
+  ['вельс','wels'], ['винер нойштадт','wiener neustadt'], ['мёдлинг','mödling'],
+  ['клостернойбург','klosterneuburg'], ['баден','baden'], ['айзенштадт','eisenstadt']
+];
+function regionMatch(region, city){
+  const r=norm(region).trim(), c=norm(city).trim();
+  if(!r) return true;
+  if(c && (c.includes(r) || r.includes(c))) return true;
+  const g=REGION_GROUPS.find(gr=>gr.some(x=>{ const n=norm(x); return r===n || r.includes(n) || c.includes(n); }));
+  if(g) return g.some(x=>c.includes(norm(x)));
+  return false;
+}
+/* Правило дня: auto | vienna | near | region */
+function areaOk(point, rule){
+  if(!rule || !rule.mode || rule.mode==='auto') return true;
+  if(rule.mode==='vienna') return !!point.isVienna;
+  if(rule.mode==='near') return !point.isVienna && hasXY(point) && dist(VIENNA_C, point) <= NEAR_KM*1000;
+  if(rule.mode==='region') return !rule.region || regionMatch(rule.region, point.city||'');
+  return true;
+}
+
 function dayNum(s){ const [y,m,d]=s.split('-').map(Number); return Date.UTC(y,m-1,d)/DAY_MS; }
 function dayStr(n){ return new Date(n*DAY_MS).toISOString().slice(0,10); }
 function addDays(s,k){ return dayStr(dayNum(s)+k); }
@@ -261,6 +288,7 @@ function pointFromStop(s, st, day){
     id:s.id,
     storeId: st ? st.id : s.id,
     name: st ? storeName(st) : 'Магазин',
+    city: st ? (st.city||'') : '',
     lat: st ? st.latitude : null,
     lng: st ? st.longitude : null,
     isVienna: st ? isInVienna(st) : false,
@@ -273,13 +301,23 @@ function pointFromStop(s, st, day){
 }
 
 class RoutePlanner {
-  constructor(p){
+  constructor(p, rules){
     this.home = {lat:p.homeLatitude, lng:p.homeLongitude};
     this.start = p.startMinutes;
     this.end = Math.max(p.startMinutes+60, p.endMinutes);
     this.target = Math.max(1, p.targetVisits);
     this.horizon = Math.min(20, Math.max(1, p.horizonWorkdays));
+    this.rules = rules || {};
+    this.endNow = this.end;
   }
+
+  ruleFor(day){ return this.rules[String(mondayIndex(day))]; }
+  endFor(day){
+    const r=this.ruleFor(day);
+    if(r && r.end!=null) return Math.max(this.start+60, r.end);
+    return this.end;
+  }
+  areaOkDay(point, day){ return areaOk(point, this.ruleFor(day)); }
 
   workdays(from){
     const out=[]; let cur=from, guard=0; const target=Math.max(1,this.horizon);
@@ -294,7 +332,7 @@ class RoutePlanner {
     let due=nextDue(store,today), seq=0; const pts=[]; const limit=addDays(horizonDay,1);
     while(due<=limit && seq<6){
       pts.push({
-        id:`${store.id}#${seq}`, storeId:store.id, name:storeName(store),
+        id:`${store.id}#${seq}`, storeId:store.id, name:storeName(store), city:store.city||'',
         lat:store.latitude, lng:store.longitude, isVienna:isInVienna(store),
         visitMinutes:store.visitMinutes, timePref:store.timePreference,
         prefDays:store.preferredWeekdays||[], due, interval:store.orderEveryDays
@@ -333,6 +371,7 @@ class RoutePlanner {
   }
 
   isEligible(point, day, workdays, today){
+    if(!this.areaOkDay(point, day)) return false;
     if(point.due>today){
       const earliest=addDays(point.due,-3), latest=addDays(point.due,1);
       if(day<earliest || day>latest) return false;
@@ -354,6 +393,7 @@ class RoutePlanner {
   }
 
   reasonFor(point, workdays, today){
+    if(!workdays.some(d=>this.areaOkDay(point,d))) return 'Нет подходящего дня по району. Проверьте дни недели в настройках.';
     if(this.layout([point], null).overflow>0) return 'Дорога туда и обратно не укладывается в рабочий день.';
     if(point.prefDays.length) return 'Не нашлось дня с учётом пожеланий и дороги.';
     return 'В эти дни уже нет места с учётом дороги.';
@@ -361,6 +401,7 @@ class RoutePlanner {
 
   /* Главный проход: дни заполняются так, чтобы суммарное время в пути было минимальным. */
   make(stores, blockedDays, existingVisits, today){
+    this.endNow=this.end;
     const workdays=this.workdays(today);
     const horizonDay=workdays[workdays.length-1]||today;
     const openDays=workdays.filter(d=>!blockedDays.has(d));
@@ -378,6 +419,7 @@ class RoutePlanner {
 
     const planned=[];
     for(const day of openDays){
+      this.endNow=this.endFor(day);
       const eligible=pool.filter(p=>this.isEligible(p,day,workdays,today));
       if(!eligible.length) continue;
       const cluster=this.pickCluster(eligible, day);
@@ -410,6 +452,7 @@ class RoutePlanner {
           if(!point.isVienna && dist(anchor,point)>80000) continue;
         }
         combined.push(point);
+        this.endNow=this.endFor(day);
         const routed=this.layout(combined,null);
         if(routed.overflow>0) continue;
         const inc=routed.cost - planned[i].route.cost;
@@ -433,6 +476,7 @@ class RoutePlanner {
   }
 
   uncovered(stores, plans, today){
+    this.endNow=this.end;
     const workdays=this.workdays(today);
     const horizonDay=workdays[workdays.length-1]||today;
     const skipped=[];
@@ -548,7 +592,7 @@ class RoutePlanner {
       leaveHome: kind==='tour' ? start : null,
       arriveHome,
       stops: rows,
-      overflow: Math.max(0, finish - this.end),
+      overflow: Math.max(0, finish - (this.endNow ?? this.end)),
       cost
     };
   }
@@ -761,7 +805,7 @@ function loadState(){
     const raw=localStorage.getItem(KEY);
     if(raw){
       const d=JSON.parse(raw);
-      return {profile:{...defaultProfile(), ...(d.profile||{})}, stores:d.stores||[], plans:d.plans||[], offs:d.offs||[]};
+      return {profile:{...defaultProfile(), ...(d.profile||{})}, stores:d.stores||[], plans:d.plans||[], offs:d.offs||[], dayRules:d.dayRules||{}};
     }
     /* миграция с v1 */
     const old=localStorage.getItem(OLD_KEY);
@@ -769,10 +813,10 @@ function loadState(){
       const d=JSON.parse(old);
       const stores=(d.stores||[]).map(s=>({visits:[], ...s}));
       for(const s of stores) recomputeLast(s);
-      return {profile:{...defaultProfile(), ...(d.profile||{})}, stores, plans:d.plans||[], offs:[]};
+      return {profile:{...defaultProfile(), ...(d.profile||{})}, stores, plans:d.plans||[], offs:[], dayRules:{}};
     }
   }catch(e){}
-  return {profile:defaultProfile(), stores:[], plans:[], offs:[]};
+  return {profile:defaultProfile(), stores:[], plans:[], offs:[], dayRules:{}};
 }
 let state = loadState();
 
@@ -849,11 +893,16 @@ async function drivingMinutes(a,b){
 /* ==================================================================
    PLAN OPERATIONS
    ================================================================== */
+function plannerFor(day){
+  const pl=new RoutePlanner(state.profile, state.dayRules);
+  if(day) pl.endNow=pl.endFor(day);
+  return pl;
+}
 function applyPlan(plan, reorder){
   const stMap=storeMap();
   const stops=orderedStops(plan);
   const points=stops.map(s=>pointFromStop(s, stMap.get(s.storeId), plan.day));
-  const planner=new RoutePlanner(state.profile);
+  const planner=plannerFor(plan.day);
   const route = reorder
     ? planner.layout(points, plan.anchorMinutes)
     : planner.timesKeepingOrder(points, plan.anchorMinutes);
@@ -880,7 +929,7 @@ function rebuildSchedule(replaceCustom){
   const blocked=new Set([...kept.map(p=>p.day), ...offDays()]);
   const existing=[];
   for(const p of kept) for(const s of p.stops) if(s.storeId) existing.push({storeId:s.storeId, day:p.day});
-  const drafted=new RoutePlanner(state.profile).make(state.stores, blocked, existing, today);
+  const drafted=new RoutePlanner(state.profile, state.dayRules).make(state.stores, blocked, existing, today);
   for(const item of drafted.days){
     state.plans.push({
       id:newId(), day:item.day, kind:item.route.kind, isCustom:false, note:'',
@@ -957,7 +1006,7 @@ async function refineRoad(plan){
     const st=stMap.get(s.storeId);
     if(!st) return 'У части магазинов нет адреса на карте.';
     pts.push({
-      id:s.id, storeId:st.id, name:storeName(st), lat:st.latitude, lng:st.longitude,
+      id:s.id, storeId:st.id, name:storeName(st), city:st.city||'', lat:st.latitude, lng:st.longitude,
       isVienna:isInVienna(st), visitMinutes:s.plannedMinutes, timePref:st.timePreference,
       prefDays:st.preferredWeekdays||[], due:plan.day, interval:st.orderEveryDays
     });
@@ -977,7 +1026,7 @@ async function refineRoad(plan){
     if(minutes!=null) legs.push({m:minutes, walk:false});
     else legs.push(legMinutes(origin, dest, i===0 ? dest.isVienna : (pts[i-1].isVienna && dest.isVienna)));
   }
-  const route=new RoutePlanner(state.profile).time(pts, legs, kind, plan.anchorMinutes);
+  const route=plannerFor(plan.day).time(pts, legs, kind, plan.anchorMinutes);
   plan.kind=route.kind;
   plan.leaveHome=route.leaveHome;
   plan.arriveHome=route.arriveHome;
@@ -1120,7 +1169,7 @@ function scheduleHTML(){
     if(!plansVis.length){
       body+=`<div style="padding:16px;text-align:center"><button class="btn-primary" data-act="rebuild-soft">Составить график</button></div>`;
     }
-    const unc=plansVis.length ? new RoutePlanner(p).uncovered(state.stores, state.plans, today) : [];
+    const unc=plansVis.length ? new RoutePlanner(p, state.dayRules).uncovered(state.stores, state.plans, today) : [];
     if(unc.length){
       body+=`<div class="section-h">Не вошли в график</div><div class="group">`
         + unc.map(x=>`<button class="row-link" data-act="pick-day" data-store="${x.storeId}">`
@@ -1453,10 +1502,38 @@ function settingsHTML(){
     + `<div class="row"><span>Новый визит ${p.defaultVisitMinutes} мин</span>${stepBtns('step', 'data-model="profile.defaultVisitMinutes"', 15, 180, 5)}</div>`
     + `<div class="row"><span>График на ${p.horizonWorkdays} рабочих дней</span>${stepBtns('step', 'data-model="profile.horizonWorkdays"', 5, 20, 1)}</div>`
     + `</div>`
+    + `<div class="section-h">Дни недели</div>`
+    + `<div class="group">${[1,2,3,4,5].map(n=>ruleRowsHTML(n)).join('')}</div>`
+    + `<div class="foot" style="padding-top:8px">Например: понедельник — Грац, вторник — Вена, среда — соседние города, пятница до 15:00. Выбор «Любой район» оставляет дню прежнее поведение. После изменения график пересобирается, отмеченные визиты не трогаются.</div>`
     + `<div class="section-h">Как строится день</div>`
     + `<div class="foot" style="padding-top:6px">В Вене первый визит начинается в ${clock(p.startMinutes)}, последний заканчивается в ${clock(p.endMinutes)}. Утренняя дорога к первому клиенту и вечерняя дорога домой в это окно не входят, поэтому крайние точки дня ставятся ближе к дому.</div>`
     + `<div class="foot" style="padding-top:10px">За Веной выезд из дома в ${clock(p.startMinutes)}, а дома нужно быть к ${clock(p.endMinutes)}. Если дорога длинная, магазинов в дне будет меньше восьми.</div>`
     + `<div class="foot" style="padding-top:10px">Пешком считается дорога до ${WALK_MAX} минут (примерно ${Math.round(WALK_KMH*WALK_MAX/60*1000)} м). Всё остальное считается на машине. После смены дома или часов откройте график и составьте его ещё раз.</div>`;
+}
+
+const RULE_NAMES=['','Понедельник','Вторник','Среда','Четверг','Пятница'];
+const RULE_MODES=[['auto','Любой район'],['vienna','Только Вена'],['near','Соседние города'],['region','Другой город…']];
+function ruleRowsHTML(n){
+  const r=state.dayRules[n]||{mode:'auto', region:'', end:null};
+  const endVal = r.end!=null ? r.end : state.profile.endMinutes;
+  return `<div class="field"><label>${RULE_NAMES[n]}</label><select data-rule="${n}" data-field="mode">`
+    + RULE_MODES.map(([id,label])=>`<option value="${id}" ${r.mode===id?'selected':''}>${label}</option>`).join('')
+    + `</select></div>`
+    + `${r.mode==='region' ? `<div class="field"><label>Город</label><input type="text" data-rule="${n}" data-field="region" value="${esc(r.region||'')}" placeholder="Грац, Линц…"></div>` : ''}`
+    + `<div class="field"><label>Конец дня</label><div style="display:flex;gap:10px;align-items:center;justify-content:flex-end;flex:1">`
+    + `${r.end!=null ? `<button class="sub" style="color:var(--blue)" data-act="rule-reset-end" data-day="${n}">Как в настройках</button>` : ''}`
+    + `<input type="time" data-rule="${n}" data-field="end" value="${clock(endVal)}" style="width:auto;flex:0 0 auto"></div></div>`;
+}
+function handleRule(el){
+  const n=el.dataset.rule, f=el.dataset.field;
+  const r=state.dayRules[n] || {mode:'auto', region:'', end:null};
+  if(f==='end'){ if(el.value==='') return; r.end=parseClock(el.value); }
+  else if(f==='mode'){ r.mode=el.value; if(el.value!=='region') r.region=''; }
+  else if(f==='region'){ r.region=el.value.trim(); }
+  state.dayRules[n]=r;
+  persist();
+  rebuildSchedule(false);
+  render();
 }
 
 /* ==================================================================
@@ -1983,6 +2060,10 @@ const ACTS = {
   },
   'stop-move'(el){ openMoveSheet(el.dataset.plan, el.dataset.id); },
   'move-to'(el){ moveStopTo(el.dataset.day || moveDraft.date); },
+  'rule-reset-end'(el){
+    const r=state.dayRules[el.dataset.day]; if(r) r.end=null;
+    persist(); rebuildSchedule(false); render();
+  },
   'delete-store'(el){
     if(!confirm('Удалить магазин? Его визиты тоже уберутся из графика.')) return;
     deleteStore(el.dataset.id);
@@ -2006,6 +2087,7 @@ document.addEventListener('input', e=>{
 document.addEventListener('change', e=>{
   const el=e.target;
   if(!el.dataset) return;
+  if(el.dataset.rule){ handleRule(el); return; }
   if(el.dataset.model && !('live' in el.dataset)) onModelChange(el, false);
 });
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) render(); });
