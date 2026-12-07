@@ -131,7 +131,7 @@ input.switch:checked::after{transform:translateX(20px)}
 .alert-wrap{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.25)}
 .alert{background:rgba(44,44,46,.97);border-radius:14px;width:min(300px,100%);text-align:center;overflow:hidden}
 .alert .t{font-weight:600;font-size:17px;padding:18px 16px 4px}
-.alert .m{font-size:13px;padding:0 16px 16px;line-height:1.35}
+.alert .m{font-size:13px;padding:0 16px 16px;line-height:1.35;white-space:pre-line}
 .alert button{width:100%;padding:12px;border-top:.5px solid var(--sep);color:var(--blue);font-weight:600}
 
 #busy{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}
@@ -953,6 +953,7 @@ function rebuildSchedule(replaceCustom){
     });
   }
   persist();
+  return drafted;
 }
 
 function addStopToPlan(plan, storeId){
@@ -1181,14 +1182,15 @@ function scheduleHTML(){
     if(!plansVis.length){
       body+=`<div style="padding:16px;text-align:center"><button class="btn-primary" data-act="rebuild-soft">Составить график</button></div>`;
     }
-    const unc=plansVis.length ? new RoutePlanner(p, state.dayRules).uncovered(state.stores, state.plans, today) : [];
-    if(unc.length){
-      body+=`<div class="section-h">Не вошли в график</div><div class="group">`
-        + unc.map(x=>`<button class="row-link" data-act="pick-day" data-store="${x.storeId}">`
-          + `<div class="bold" style="font-size:17px">${esc(x.name)}</div>`
-          + `<div class="sub">${esc(x.reason)}</div></button>`).join('')
-        + `</div>`;
-    }
+  }
+  const unc=activeStores.length ? new RoutePlanner(p, state.dayRules).uncovered(state.stores, state.plans, today) : [];
+  if(unc.length){
+    body+=`<div class="section-h">Не вошли в график (${unc.length})</div><div class="group">`
+      + unc.slice(0,30).map(x=>`<button class="row-link" data-act="pick-day" data-store="${x.storeId}">`
+        + `<div class="bold" style="font-size:17px">${esc(x.name)}</div>`
+        + `<div class="sub">${esc(x.reason)}</div></button>`).join('')
+      + (unc.length>30 ? `<div class="foot" style="padding:12px 16px">и ещё ${unc.length-30}</div>` : '')
+      + `</div>`;
   }
   const offList = state.offs.slice().sort((a,b)=> a.from<b.from?-1:1);
   if(offList.length){
@@ -1808,21 +1810,52 @@ function importRun(){
   render();
   showAlert('Импорт', `Добавил ${rows.length} ${storesWord(rows.length)}. Откройте меню магазинов и нажмите «Найти адреса на карте».`, ()=>closeSheet());
 }
+/* Ищет точки на карте по списку магазинов, показывает прогресс. Возвращает число найденных. */
+async function geocodeList(list){
+  let found=0;
+  for(let i=0;i<list.length;i++){
+    showBusy(`Ищу адреса: ${i+1} из ${list.length}`);
+    const st=list[i];
+    const c=await geocode(st.street, st.postalCode, st.city);
+    if(c){ st.latitude=c.lat; st.longitude=c.lng; found++; }
+    persist();
+    await new Promise(r=>setTimeout(r,1100));   /* Nominatim: не чаще одного запроса в секунду */
+  }
+  hideBusy();
+  return found;
+}
 async function geocodeMissing(){
   closeSheet();
   const missing=state.stores.filter(s=>s.isActive && (s.latitude==null || s.longitude==null));
   if(!missing.length){ showAlert('Адреса','У всех магазинов уже есть точка на карте.'); return; }
-  showBusy('Ищу адреса…');
-  let found=0;
-  for(const s of missing){
-    const c=await geocode(s.street, s.postalCode, s.city);
-    if(c){ s.latitude=c.lat; s.longitude=c.lng; found++; }
-    await new Promise(r=>setTimeout(r,1100));   /* Nominatim: не чаще одного запроса в секунду */
-  }
-  hideBusy();
-  persist(); render();
-  showAlert('Адреса', `Нашёл ${found} из ${missing.length}.`);
+  const found=await geocodeList(missing);
+  render();
+  showAlert('Адреса', `Нашёл ${found} из ${missing.length}.` + (found<missing.length ? ' Для остальных проверьте улицу и город.' : ''));
 }
+
+/* Составление графика: сначала ищем адреса без точек, потом строим и объясняем результат. */
+function reasonSummary(skipped){
+  const counts={};
+  for(const x of skipped) counts[x.reason]=(counts[x.reason]||0)+1;
+  return Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,3)
+    .map(([r,n])=>`${n} — ${r}`).join('\n');
+}
+async function buildSchedule(replace){
+  closeSheet();
+  const missing=state.stores.filter(s=>s.isActive && !s.isProspect && (s.latitude==null || s.longitude==null));
+  if(missing.length) await geocodeList(missing);
+  const stillMissing=state.stores.filter(s=>s.isActive && !s.isProspect && (s.latitude==null || s.longitude==null)).length;
+  const res=rebuildSchedule(replace);
+  ui.dayId=null;
+  render();
+  const visits=res.days.reduce((a,d)=>a+d.points.length,0);
+  if(!res.days.length){
+    showAlert('График', 'Не получилось составить график.\n' + reasonSummary(res.skipped));
+  } else {
+    showAlert('График', `Составлено дней: ${res.days.length}, визитов: ${visits}.` + (stillMissing ? ` Без точки на карте: ${stillMissing}.` : ''));
+  }
+}
+
 function exportCSV(){
   closeSheet();
   const blob=new Blob(['\uFEFF'+csvExport(state.stores)], {type:'text/csv;charset=utf-8'});
@@ -2021,8 +2054,8 @@ const ACTS = {
        {label:'Пересобрать всё', act:'rebuild', attrs:'data-replace="1"', red:true},
        {label:'Пропуск дней: праздник, отпуск', act:'off-open'}]));
   },
-  rebuild(el){ closeSheet(); rebuildSchedule(el.dataset.replace==='1'); render(); },
-  'rebuild-soft'(){ rebuildSchedule(false); render(); },
+  rebuild(el){ buildSchedule(el.dataset.replace==='1'); },
+  'rebuild-soft'(){ buildSchedule(false); },
   'off-open'(){ openOffSheet(null); },
   'off-save'(){ saveOff(); },
   'off-del'(el){
