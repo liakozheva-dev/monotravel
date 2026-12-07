@@ -353,7 +353,7 @@ class RoutePlanner {
   buildPool(stores, horizonDay, today, skipped){
     const pool=[];
     for(const store of stores){
-      if(!store.isActive) continue;
+      if(!store.isActive || store.isProspect) continue;
       if(store.latitude==null || store.longitude==null){
         skipped.push({id:store.id, storeId:store.id, name:storeName(store),
           reason:'Нет точки на карте. Откройте магазин и сохраните адрес ещё раз.'});
@@ -805,7 +805,8 @@ function newStore(o={}){
     preferredWeekdays:o.preferredWeekdays||[],
     timePreference:o.timePreference||'any',
     wishes:o.wishes||'', contactName:o.contactName||'', phone:o.phone||'',
-    lastVisit:null, visits:[], isActive:true, createdAt:Date.now()
+    lastVisit:null, visits:[], isActive:true, createdAt:Date.now(),
+    district:o.district||'', isProspect:!!o.isProspect
   };
 }
 function loadState(){
@@ -834,7 +835,7 @@ function persist(){
 }
 
 const ui = {tab:'schedule', dayId:null, storeSearch:'', storeFilter:'all', refining:false, homeBusy:false, popover:null,
-  adv:{postal:'', city:'', area:'all', due:'all', weekday:'all', time:'all', noCoords:false},
+  adv:{postal:'', city:'', area:'all', district:'all', due:'all', weekday:'all', time:'all', noCoords:false},
   statMode:'days', statMonth:todayVienna().slice(0,7)};
 const sheetCtx = {render:null, onInput:null, onModel:null, afterClose:null};
 const alertCtx = {onOk:null};
@@ -1440,11 +1441,11 @@ function statsHTML(){
 /* ==================================================================
    STORES TAB
    ================================================================== */
-const FILTERS=[['all','Все'],['due','Пора ехать'],['vienna','Вена'],['tour','За Веной']];
+const FILTERS=[['all','Все'],['due','Пора ехать'],['vienna','Вена'],['tour','За Веной'],['prospects','Потенциальные']];
 
 function advActiveCount(){
   const a=ui.adv;
-  return [a.postal.trim(), a.city.trim(), a.area!=='all', a.due!=='all', a.weekday!=='all', a.time!=='all', a.noCoords]
+  return [a.postal.trim(), a.city.trim(), a.area!=='all', a.district!=='all', a.due!=='all', a.weekday!=='all', a.time!=='all', a.noCoords]
     .filter(Boolean).length;
 }
 function storeMatchesAdv(s, today){
@@ -1464,6 +1465,7 @@ function storeMatchesAdv(s, today){
     if(a.due==='week' && !(d>=0 && d<=7)) return false;
     if(a.due==='later' && !(d>7)) return false;
   }
+  if(a.district!=='all' && (a.district==='none' ? !!s.district : (s.district||'')!==a.district)) return false;
   if(a.weekday!=='all' && !(s.preferredWeekdays||[]).includes(Number(a.weekday))) return false;
   if(a.time!=='all' && s.timePreference!==a.time) return false;
   if(a.noCoords && s.latitude!=null && s.longitude!=null) return false;
@@ -1472,11 +1474,13 @@ function storeMatchesAdv(s, today){
 function storeListHTML(){
   const q=ui.storeSearch.trim().toLowerCase();
   const today=todayVienna();
+  const showProspects=ui.storeFilter==='prospects';
   const list=state.stores.filter(s=>{
     if(!s.isActive) return false;
+    if(showProspects ? !s.isProspect : s.isProspect) return false;
     const hay=[s.legalName,s.shopName,s.city,s.street,s.postalCode].join(' ').toLowerCase();
     if(q && !hay.includes(q)) return false;
-    switch(ui.storeFilter){
+    if(!showProspects) switch(ui.storeFilter){
       case 'due':    if(daysBetween(today, nextDue(s,today)) > 0) return false; break;
       case 'vienna': if(!isInVienna(s)) return false; break;
       case 'tour':   if(isInVienna(s)) return false; break;
@@ -1484,24 +1488,40 @@ function storeListHTML(){
     }
     return storeMatchesAdv(s, today);
   }).sort((a,b)=>{
+    if(showProspects){
+      const da=Number(a.district)||99, db=Number(b.district)||99;
+      return da!==db ? da-db : storeName(a).localeCompare(storeName(b),'ru');
+    }
     const da=nextDue(a,today), db=nextDue(b,today);
     return da<db?-1:(da>db?1:0);
   });
-  if(!list.length) return `<div class="empty" style="padding:32px"><p>Ничего не найдено</p>${advActiveCount()?'<button class="btn-plain" data-act="adv-reset-list">Сбросить фильтры</button>':''}</div>`;
+  if(!list.length) return `<div class="empty" style="padding:32px"><p>${showProspects?'Потенциальных магазинов нет':'Ничего не найдено'}</p>${advActiveCount()?'<button class="btn-plain" data-act="adv-reset-list">Сбросить фильтры</button>':''}</div>`;
   return `<div class="group">${list.map(s=>{
-    const due=dueLabel(s,today);
-    const red=isOverdue(s) || due==='пора ехать';
     const shop=(s.shopName||'').trim();
-    const lastOrder=s.visits.filter(v=>v.status==='order').sort((a,b)=>a.date<b.date?1:-1)[0];
+    const district=s.district ? `район ${esc(s.district)}` : '';
+    let status;
+    if(s.isProspect){
+      status = `<span class="cap">Потенциальный${district?' · '+district:''}</span>`;
+    } else {
+      const due=dueLabel(s,today);
+      const red=isOverdue(s) || due==='пора ехать';
+      const lastOrder=s.visits.filter(v=>v.status==='order').sort((a,b)=>a.date<b.date?1:-1)[0];
+      status = `<div class="row-between cap" style="margin-top:4px"><span>каждые ${s.orderEveryDays} ${daysWord(s.orderEveryDays)}${lastOrder?` · заказ ${fmtMoney(lastOrder.amount)}`:''}${district?` · ${district}`:''}</span>`
+        + `<span class="${red?'red':''}">${esc(due)}</span></div>`;
+    }
     return `<button class="row-link" data-act="edit-store" data-id="${s.id}">`
       + `<div class="bold" style="font-size:17px">${esc(storeName(s))}</div>`
       + `${shop?`<div class="sub">${esc(s.legalName)}</div>`:''}`
       + `<div class="sub">${esc(addressLine(s))}</div>`
-      + `<div class="row-between cap" style="margin-top:4px"><span>каждые ${s.orderEveryDays} ${daysWord(s.orderEveryDays)}${lastOrder?` · заказ ${fmtMoney(lastOrder.amount)}`:''}</span>`
-      + `<span class="${red?'red':''}">${esc(due)}</span></div></button>`;
+      + (s.isProspect ? `<div style="margin-top:4px">${status}</div>` : status)
+      + `</button>`;
   }).join('')}</div>`;
 }
 
+function districtOptions(){
+  const ids=[...new Set(state.stores.map(s=>s.district).filter(Boolean))].sort((a,b)=>Number(a)-Number(b));
+  return [['none','Без района']].concat(ids.map(d=>[d,'Район '+d]));
+}
 function advHTML(){
   const a=ui.adv;
   const sel=(model, opts, val)=>`<select data-model="${model}">${opts.map(([v,l])=>`<option value="${v}" ${String(val)===v?'selected':''}>${l}</option>`).join('')}</select>`;
@@ -1511,6 +1531,7 @@ function advHTML(){
     + field('Индекс начинается с','adv.postal',a.postal,{inputmode:'numeric', placeholder:'например 1100'})
     + field('Город','adv.city',a.city,{placeholder:'Wien, Graz…'})
     + `<div class="field"><label>Район</label>${sel('adv.area',[['all','Любой'],['vienna','Вена'],['near','Соседние города'],['far','Дальше 60 км']],a.area)}</div>`
+    + `<div class="field"><label>Номер района</label>${sel('adv.district',[['all','Любой']].concat(districtOptions()),a.district)}</div>`
     + `<div class="row"><span>Без точки на карте</span><input type="checkbox" class="switch" data-model="adv.noCoords" data-kind="bool" ${a.noCoords?'checked':''}></div>`
     + `</div>`
     + `<div class="section-h">Заказ и визит</div><div class="group" style="margin:0 16px">`
@@ -1521,7 +1542,7 @@ function advHTML(){
     + `<div class="foot" style="padding-top:12px">Фильтры действуют только на список магазинов, график не меняется.</div>`;
 }
 function popHTML(){
-  const items=[['Добавить магазин','edit-store'],['Вставить список','import-open'],['Экспорт','export-csv'],['Найти адреса на карте','geocode-missing']];
+  const items=[['Добавить магазин','edit-store'],['Вставить список','import-open'],['Импорт из файла (JSON)','import-json'],['Экспорт','export-csv'],['Найти адреса на карте','geocode-missing']];
   return `<div class="pop-catch" data-act="pop-close"></div>`
     + `<div class="pop" role="menu">${items.map(([l,a])=>`<button data-act="pop-item" data-target="${a}">${esc(l)}</button>`).join('')}</div>`;
 }
@@ -1625,7 +1646,7 @@ function openStoreEditor(id){
   const manual=st ? st.visits.find(v=>v.status==='manual') : null;
   if(st){
     Object.assign(draft, {
-      id:st.id, legalName:st.legalName, shopName:st.shopName, street:st.street,
+      id:st.id, legalName:st.legalName, shopName:st.shopName, street:st.street, district:st.district||'',
       postalCode:st.postalCode, city:st.city, interval:st.orderEveryDays, minutes:st.visitMinutes,
       weekdays:[...st.preferredWeekdays], timePreference:st.timePreference, wishes:st.wishes,
       contact:st.contactName, phone:st.phone,
@@ -1633,7 +1654,7 @@ function openStoreEditor(id){
     });
   } else {
     Object.assign(draft, {
-      id:null, legalName:'', shopName:'', street:'', postalCode:'', city:'',
+      id:null, legalName:'', shopName:'', street:'', postalCode:'', city:'', district:'',
       interval:14, minutes:state.profile.defaultVisitMinutes, weekdays:[], timePreference:'any',
       wishes:'', contact:'', phone:'', knowsLastVisit:false, lastVisit:todayVienna()
     });
@@ -1662,6 +1683,7 @@ function editorHTML(){
     + field('Улица и дом','draft.street',d.street)
     + field('Индекс','draft.postalCode',d.postalCode,{inputmode:'numeric'})
     + field('Город (необязательно)','draft.city',d.city,{placeholder:'Wien, Graz…'})
+    + field('Номер района','draft.district',d.district,{placeholder:'например 4'})
     + `</div>`
     + `<div class="section-h">Как часто заказ</div>`
     + `<div class="group">`
@@ -1693,7 +1715,8 @@ function editorHTML(){
           + `<button class="red" data-act="visit-del" data-store="${d.id}" data-id="${v.id}">Удалить</button></div>`).join('')
         : `<div class="row"><span class="sub">Визитов пока нет</span></div>`)
       + `</div>` : '')
-    + (d.id ? `<div class="group" style="margin-top:24px"><button class="row-link red" style="text-align:center" data-act="delete-store" data-id="${d.id}">Удалить магазин</button></div>` : '');
+    + (d.id && st && st.isProspect ? `<div class="group" style="margin-top:24px"><button class="row-link blue-btn bold" style="text-align:center" data-act="make-client" data-id="${d.id}">Сделать клиентом</button></div>` : '')
+    + (d.id ? `<div class="group" style="margin-top:12px"><button class="row-link red" style="text-align:center" data-act="delete-store" data-id="${d.id}">Удалить магазин</button></div>` : '');
 }
 async function saveStore(){
   if(!draftValid()) return;
@@ -1705,7 +1728,8 @@ async function saveStore(){
     postalCode:d.postalCode.trim(), city:d.city.trim(),
     orderEveryDays:Math.max(1,d.interval), visitMinutes:Math.max(15,d.minutes),
     preferredWeekdays:[...d.weekdays].sort(), timePreference:d.timePreference,
-    wishes:d.wishes.trim(), contactName:d.contact.trim(), phone:d.phone.trim()
+    wishes:d.wishes.trim(), contactName:d.contact.trim(), phone:d.phone.trim(),
+    district:(d.district||'').trim()
   });
   target.visits=target.visits.filter(v=>v.status!=='manual');
   if(d.knowsLastVisit && d.lastVisit) target.visits.push({id:newId(), stopId:null, date:d.lastVisit, status:'manual', amount:0, note:''});
@@ -1719,6 +1743,50 @@ async function saveStore(){
   render();
   if(c) closeSheet();
   else showAlert('Адрес','Магазин сохранён, но точка на карте не нашлась. Проверьте улицу, индекс и город — без точки он не попадёт в график.', closeSheet);
+}
+
+/* Импорт JSON, подготовленного конвертером из таблицы клиентов.
+   Совпадающие по названию и адресу магазины не дублируются. */
+function mergeImport(data){
+  const existing=new Set(state.stores.map(s=>norm(s.legalName)+'|'+norm(s.street)));
+  let added=0, skipped=0, visits=0, prospects=0;
+  const rows=[...(data.stores||[]).map(r=>({...r,isProspect:false})), ...(data.prospects||[]).map(r=>({...r,isProspect:true}))];
+  for(const r of rows){
+    const key=norm(r.legalName)+'|'+norm(r.street);
+    if(existing.has(key)){ skipped++; continue; }
+    existing.add(key);
+    const st=newStore({legalName:r.legalName, street:r.street, postalCode:r.postalCode, city:r.city,
+      orderEveryDays:r.orderEveryDays, visitMinutes:r.visitMinutes, contactName:r.contactName,
+      district:r.district, isProspect:r.isProspect});
+    if(r.isProspect) prospects++;
+    st.visits=(r.visits||[]).map(v=>({id:newId(), stopId:null, date:v.date, status:v.status,
+      amount:Number(v.amount)||0, note:v.note||''}));
+    visits+=st.visits.length;
+    recomputeLast(st);
+    state.stores.push(st);
+    added++;
+  }
+  return {added, skipped, visits, prospects};
+}
+function importJsonFile(){
+  const inp=document.createElement('input');
+  inp.type='file'; inp.accept='.json,application/json';
+  inp.style.display='none';
+  document.body.appendChild(inp);
+  inp.onchange=async()=>{
+    const f=inp.files && inp.files[0];
+    inp.remove();
+    if(!f) return;
+    try{
+      const data=JSON.parse(await f.text());
+      const res=mergeImport(data);
+      persist(); render();
+      showAlert('Импорт', `Клиентов: ${res.added-res.prospects}, визитов: ${res.visits}. Потенциальных: ${res.prospects}. Уже были в базе: ${res.skipped}. Теперь нажмите «Найти адреса на карте».`);
+    }catch(e){
+      showAlert('Импорт','Не получилось прочитать файл. Нужен JSON, созданный конвертером.');
+    }
+  };
+  inp.click();
 }
 
 function openImport(){
@@ -2085,9 +2153,9 @@ const ACTS = {
     if(fn) fn(el);
   },
   'adv-open'(){ sheetCtx.afterClose=()=>render(); openSheet(advHTML); },
-  'adv-reset'(){ Object.assign(ui.adv,{postal:'',city:'',area:'all',due:'all',weekday:'all',time:'all',noCoords:false}); renderSheet(); },
+  'adv-reset'(){ Object.assign(ui.adv,{postal:'',city:'',area:'all',district:'all',due:'all',weekday:'all',time:'all',noCoords:false}); renderSheet(); },
   'adv-done'(){ closeSheet(); },
-  'adv-reset-list'(){ Object.assign(ui.adv,{postal:'',city:'',area:'all',due:'all',weekday:'all',time:'all',noCoords:false}); render(); },
+  'adv-reset-list'(){ Object.assign(ui.adv,{postal:'',city:'',area:'all',district:'all',due:'all',weekday:'all',time:'all',noCoords:false}); render(); },
   'store-menu'(){
     openSheet(()=>menuHTML('', '', [
       {label:'Добавить магазин', act:'edit-store'},
@@ -2100,6 +2168,7 @@ const ACTS = {
   'import-open'(){ openImport(); },
   'import-run'(){ importRun(); },
   'export-csv'(){ exportCSV(); },
+  'import-json'(){ importJsonFile(); },
   'geocode-missing'(){ geocodeMissing(); },
   'save-store'(){ saveStore(); },
   'ed-weekday'(el){
@@ -2140,6 +2209,12 @@ const ACTS = {
   'rule-reset-end'(el){
     const r=state.dayRules[el.dataset.day]; if(r) r.end=null;
     persist(); rebuildSchedule(false); render();
+  },
+  'make-client'(el){
+    const st=state.stores.find(x=>x.id===el.dataset.id);
+    if(!st) return;
+    st.isProspect=false;
+    persist(); closeSheet(); render();
   },
   'delete-store'(el){
     if(!confirm('Удалить магазин? Его визиты тоже уберутся из графика.')) return;
