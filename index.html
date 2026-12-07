@@ -19,14 +19,16 @@
   --blue:#0a84ff;--green:#30d158;--orange:#ff9f0a;--red:#ff453a;--tab-h:49px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;min-height:100%;background:var(--bg);color:var(--label);
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--label);
   font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
   -webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
 button,input,select,textarea{font:inherit;color:inherit}
 button{background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
 button:disabled{opacity:.4}
 a{color:var(--blue)}
-#content{padding-bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + 24px)}
+/* Приложение занимает весь экран; прокручивается только #content, панель вкладок стоит в потоке внизу */
+#app{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
+#content{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:24px}
 
 /* Единая шапка для всех вкладок: отступ сверху учитывает статус-бар */
 .header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:flex-end;
@@ -101,7 +103,7 @@ input.switch:checked::after{transform:translateX(20px)}
 .btn-primary{background:var(--blue);color:#fff;border-radius:10px;padding:10px 18px;font-weight:600;margin:4px}
 .btn-plain{color:var(--blue);padding:8px 10px}
 
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;
+.tabbar{position:relative;flex:0 0 auto;z-index:10;display:flex;
   height:calc(var(--tab-h) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
   background:rgba(28,28,30,.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:.5px solid var(--sep)}
 .tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;color:var(--sec)}
@@ -1728,9 +1730,9 @@ function handleInput(el){
 }
 
 const ACTS = {
-  tab(el){ ui.tab=el.dataset.tab; ui.dayId=null; render(); window.scrollTo(0,0); },
-  back(){ ui.dayId=null; render(); window.scrollTo(0,0); },
-  'open-day'(el){ ui.dayId=el.dataset.id; ui.refining=false; render(); window.scrollTo(0,0); },
+  tab(el){ ui.tab=el.dataset.tab; ui.dayId=null; render(); $('#content').scrollTop=0; },
+  back(){ ui.dayId=null; render(); $('#content').scrollTop=0; },
+  'open-day'(el){ ui.dayId=el.dataset.id; ui.refining=false; render(); $('#content').scrollTop=0; },
   'close-sheet'(){ closeSheet(); },
   'alert-ok'(){
     const f=alertCtx.onOk; alertCtx.onOk=null;
