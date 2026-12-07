@@ -1,0 +1,1604 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Маршрут">
+<title>Маршрут</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#000;--card:#1c1c1e;--card2:#2c2c2e;--sep:#38383a;--label:#fff;--sec:#8e8e93;
+  --blue:#0a84ff;--green:#30d158;--orange:#ff9f0a;--red:#ff453a;--tab-h:49px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--label);
+  font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+  -webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
+body{padding-top:env(safe-area-inset-top)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+button:disabled{opacity:.4}
+a{color:var(--blue)}
+#content{padding-bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + 24px)}
+
+.header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;
+  gap:12px;padding:10px 16px 8px;background:rgba(0,0,0,.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.header h1{margin:0;font-size:34px;font-weight:700;letter-spacing:.2px}
+.header-small{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+  padding:10px 16px;background:rgba(0,0,0,.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:.5px solid var(--sep)}
+.header-small .hs-title{font-weight:600;text-align:center;white-space:nowrap}
+.header-small > :last-child{justify-self:end}
+.blue-btn{color:var(--blue)}
+.bold{font-weight:600}
+.red{color:var(--red)}
+.green{color:var(--green)}
+.orange{color:var(--orange)}
+
+.section-h{padding:22px 32px 6px;font-size:13px;color:var(--sec)}
+.group{margin:0 16px;background:var(--card);border-radius:12px;overflow:hidden}
+.group > :first-child{border-top:0 !important}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 16px;min-height:44px;border-top:.5px solid var(--sep)}
+.row-link{display:block;width:100%;text-align:left;padding:11px 16px;border-top:.5px solid var(--sep);text-decoration:none}
+.row-between{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.field{display:flex;align-items:center;gap:12px;padding:11px 16px;border-top:.5px solid var(--sep)}
+.field > label{flex:0 0 auto}
+.field input,.field select{text-align:right;width:100%;min-width:0;background:transparent;border:0;outline:none;font-size:17px}
+.field select{appearance:none;-webkit-appearance:none}
+.note{display:block;width:100%;min-height:72px;background:transparent;border:0;outline:none;resize:none;text-align:left;font-size:17px}
+.sub{color:var(--sec);font-size:15px}
+.cap{font-size:13px;color:var(--sec)}
+.foot{font-size:13px;color:var(--sec);padding:8px 32px 0}
+.mono{font-variant-numeric:tabular-nums;font-weight:600}
+
+input.switch{appearance:none;-webkit-appearance:none;width:51px;height:31px;border-radius:999px;background:#39393d;position:relative;flex:0 0 auto;margin:0;outline:none}
+input.switch::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .2s}
+input.switch:checked{background:var(--green)}
+input.switch:checked::after{transform:translateX(20px)}
+
+.stepper{display:flex;background:var(--card2);border-radius:9px;overflow:hidden;flex:0 0 auto}
+.stepper button{width:44px;height:30px;font-size:22px;color:var(--blue)}
+.stepper button + button{border-left:.5px solid var(--sep)}
+
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 16px 10px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;padding:6px 14px;border-radius:999px;background:var(--card2);font-size:15px}
+.chip.on{background:var(--blue);color:#fff}
+.search{margin:4px 16px 8px}
+.search input{width:100%;background:var(--card2);border:0;border-radius:10px;padding:8px 12px;font-size:17px;outline:none}
+
+.badge{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.badge.city{background:rgba(48,209,88,.18);color:var(--green)}
+.badge.tour{background:rgba(255,159,10,.18);color:var(--orange)}
+
+.stop{padding:12px 16px;border-top:.5px solid var(--sep)}
+.stop.done{opacity:.55}
+.stop-actions{display:flex;gap:14px;font-size:15px;margin-top:10px;align-items:center;flex-wrap:wrap}
+.stop-actions button{color:var(--blue)}
+.stop-actions button.red{color:var(--red)}
+.stop-actions button:disabled{color:#48484a;opacity:1}
+
+.wd{display:flex;gap:4px}
+.wd-btn{padding:6px 10px;border-radius:8px;background:var(--card2);font-size:15px}
+.wd-btn.on{background:var(--blue);color:#fff}
+
+.empty{text-align:center;padding:64px 32px}
+.empty h2{font-size:20px;margin:0 0 8px}
+.empty p{color:var(--sec);margin:0 0 18px;font-size:15px}
+.btn-primary{background:var(--blue);color:#fff;border-radius:10px;padding:10px 18px;font-weight:600;margin:4px}
+.btn-plain{color:var(--blue);padding:8px 10px}
+
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;
+  height:calc(var(--tab-h) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
+  background:rgba(28,28,30,.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:.5px solid var(--sep)}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;color:var(--sec)}
+.tab.on{color:var(--blue)}
+.tab svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+.backdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;max-height:92vh;max-height:92dvh;overflow:auto;
+  background:#1c1c1e;border-radius:14px 14px 0 0;padding-bottom:calc(env(safe-area-inset-bottom) + 16px)}
+.sheet-h{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+  padding:14px 16px;background:#1c1c1e;border-bottom:.5px solid var(--sep);font-weight:600}
+.sheet-h > :nth-child(2){text-align:center}
+.sheet-h > :last-child{justify-self:end}
+.sheet-msg{font-size:13px;color:var(--sec);text-align:center;padding:14px 32px 0}
+.grabber{width:36px;height:5px;border-radius:3px;background:#48484a;margin:8px auto 0}
+
+.alert-wrap{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.25)}
+.alert{background:rgba(44,44,46,.97);border-radius:14px;width:min(300px,100%);text-align:center;overflow:hidden}
+.alert .t{font-weight:600;font-size:17px;padding:18px 16px 4px}
+.alert .m{font-size:13px;padding:0 16px 16px;line-height:1.35}
+.alert button{width:100%;padding:12px;border-top:.5px solid var(--sep);color:var(--blue);font-weight:600}
+
+#busy{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}
+#busy[hidden]{display:none}
+.busy-box{display:flex;align-items:center;gap:12px;background:rgba(44,44,46,.97);padding:16px 20px;border-radius:14px}
+.spin{width:20px;height:20px;border-radius:50%;border:2.5px solid #636366;border-top-color:#fff;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="app">
+  <main id="content"></main>
+  <nav class="tabbar" id="tabbar"></nav>
+</div>
+<div id="sheet"></div>
+<div id="alert"></div>
+<div id="busy" hidden><div class="busy-box"><div class="spin"></div><span id="busyText">Работаю…</span></div></div>
+
+<script>
+/* ==================================================================
+   PURE LOGIC: dates, Vienna time, Russian plurals, models, planner.
+   Ported from Models.swift, Planner.swift. No DOM access here.
+   ================================================================== */
+/* PURE-START */
+const TZ = 'Europe/Vienna';
+const DAY_MS = 864e5;
+const BIG = 2.5e17;
+
+function dayNum(s){ const [y,m,d]=s.split('-').map(Number); return Date.UTC(y,m-1,d)/DAY_MS; }
+function dayStr(n){ return new Date(n*DAY_MS).toISOString().slice(0,10); }
+function addDays(s,k){ return dayStr(dayNum(s)+k); }
+function daysBetween(a,b){ return dayNum(b)-dayNum(a); }
+function weekdayOf(s){ return new Date(dayNum(s)*DAY_MS).getUTCDay(); }
+function mondayIndex(s){ return (weekdayOf(s)+6)%7+1; }           /* 1 = пн … 7 = вс */
+function isWeekend(s){ const w=weekdayOf(s); return w===0||w===6; }
+function weekStart(s){ return addDays(s, -((weekdayOf(s)+6)%7)); }
+function norm(s){ return String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
+function todayVienna(){
+  return new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+}
+const fmtDayFull = new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short',timeZone:TZ});
+const fmtDayShort = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:TZ});
+function dateAt(s){ return new Date(dayNum(s)*DAY_MS + 12*3600e3); }
+function dayTitle(s){ return fmtDayFull.format(dateAt(s)); }
+function weekTitle(monday){ return `${fmtDayShort.format(dateAt(monday))} – ${fmtDayShort.format(dateAt(addDays(monday,4)))}`; }
+
+function pad2(n){ return String(n).padStart(2,'0'); }
+function clock(m){ return `${pad2(Math.floor(m/60))}:${pad2(m%60)}`; }
+function parseClock(v){ const [h,m]=(v||'').split(':').map(Number); return (h||0)*60+(m||0); }
+function plural(n,one,few,many){
+  const v=Math.abs(n), m10=v%10, m100=v%100;
+  if(m100>=11&&m100<=14) return many;
+  if(m10===1) return one;
+  if(m10>=2&&m10<=4) return few;
+  return many;
+}
+function daysWord(n){ return plural(n,'день','дня','дней'); }
+function storesWord(n){ return plural(n,'магазин','магазина','магазинов'); }
+
+/* ---- Store helpers (Store model) ---- */
+function storeName(s){ const shop=(s.shopName||'').trim(); return shop||s.legalName; }
+function addressLine(s){
+  const place=[s.postalCode,s.city].map(x=>(x||'').trim()).filter(Boolean).join(' ');
+  return [(s.street||'').trim(), place].filter(Boolean).join(', ');
+}
+function isInVienna(s){
+  const code=parseInt((s.postalCode||'').replace(/\D/g,''),10);
+  if(code>=1010 && code<=1230) return true;
+  const n=norm(s.city);
+  return n.includes('wien')||n.includes('vienna')||n.includes('вена');
+}
+function nextDue(s,today){ return s.lastVisit ? addDays(s.lastVisit, s.orderEveryDays) : today; }
+function dueLabel(s,today){
+  const d=daysBetween(today,nextDue(s,today));
+  if(d<0) return `просрочено на ${-d} ${daysWord(-d)}`;
+  if(d===0) return 'пора ехать';
+  if(d===1) return 'завтра';
+  return `через ${d} ${daysWord(d)}`;
+}
+function isOverdue(s){ const t=todayVienna(); return daysBetween(t,nextDue(s,t))<0; }
+function telDigits(p){ return String(p||'').replace(/[^0-9+]/g,''); }
+
+/* ---- Plan helpers ---- */
+function orderedStops(plan){ return plan.stops.slice().sort((a,b)=>a.position-b.position); }
+function reindex(plan){ orderedStops(plan).forEach((s,i)=>{ s.position=i; }); }
+
+/* ---- Geometry & travel estimate (TravelEstimate) ---- */
+function hasXY(p){ return !!p && p.lat!=null && p.lng!=null; }
+function dist(a,b){
+  if(!hasXY(a)||!hasXY(b)) return BIG;
+  const R=6371000, rad=x=>x*Math.PI/180;
+  const dLat=rad(b.lat-a.lat), dLng=rad(b.lng-a.lng);
+  const h=Math.sin(dLat/2)**2 + Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+/* Оценка без пробок: в Вене медленнее, на трассе быстрее. Это не навигация. */
+function estimateMinutes(a,b,urban){
+  const km=dist(a,b)/1000;
+  if(km<0.25) return 5;
+  const speed = urban ? 22 : (km>=30 ? 68 : 42);
+  const buffer = urban ? 0 : 6;
+  return Math.max(8, Math.round(km/speed*60)+buffer);
+}
+function minIndex(arr,f){
+  let best=-1, bv=Infinity;
+  for(let i=0;i<arr.length;i++){ const v=f(arr[i]); if(best<0||v<bv){ best=i; bv=v; } }
+  return best;
+}
+function minBy(arr,f){ const i=minIndex(arr,f); return i<0?null:arr[i]; }
+function uniqueSkipped(list){
+  const seen=new Map();
+  for(const x of list) if(!seen.has(x.id)) seen.set(x.id,x);
+  return [...seen.values()].sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+}
+function emptyRoute(){ return {kind:'city', leaveHome:null, arriveHome:null, stops:[], overflow:0}; }
+
+/* A point for the planner built from a planned stop (PlanningPoint from VisitStop). */
+function pointFromStop(s, st, day){
+  return {
+    id:s.id,
+    storeId: st ? st.id : s.id,
+    name: st ? storeName(st) : 'Магазин',
+    lat: st ? st.latitude : null,
+    lng: st ? st.longitude : null,
+    isVienna: st ? isInVienna(st) : false,
+    visitMinutes: s.plannedMinutes,
+    timePref: st ? st.timePreference : 'any',
+    prefDays: st ? (st.preferredWeekdays||[]) : [],
+    due: st ? nextDue(st, day) : day,
+    interval: st ? st.orderEveryDays : 14
+  };
+}
+
+class RoutePlanner {
+  constructor(p){
+    this.home = {lat:p.homeLatitude, lng:p.homeLongitude};
+    this.start = p.startMinutes;
+    this.end = Math.max(p.startMinutes+60, p.endMinutes);
+    this.target = Math.max(1, p.targetVisits);
+    this.horizon = Math.min(20, Math.max(1, p.horizonWorkdays));
+  }
+
+  workdays(from){
+    const out=[]; let cur=from, guard=0; const target=Math.max(1,this.horizon);
+    while(out.length<target && guard<target*3+21){
+      if(!isWeekend(cur)) out.push(cur);
+      cur=addDays(cur,1); guard++;
+    }
+    return out;
+  }
+
+  demands(store, horizonDay, today){
+    let due=nextDue(store,today), seq=0; const pts=[]; const limit=addDays(horizonDay,1);
+    while(due<=limit && seq<6){
+      pts.push({
+        id:`${store.id}#${seq}`, storeId:store.id, name:storeName(store),
+        lat:store.latitude, lng:store.longitude, isVienna:isInVienna(store),
+        visitMinutes:store.visitMinutes, timePref:store.timePreference,
+        prefDays:store.preferredWeekdays||[], due, interval:store.orderEveryDays
+      });
+      due=addDays(due, store.orderEveryDays); seq++;
+    }
+    return pts;
+  }
+
+  buildPool(stores, horizonDay, today, skipped){
+    const pool=[];
+    for(const store of stores){
+      if(!store.isActive) continue;
+      if(store.latitude==null || store.longitude==null){
+        skipped.push({id:store.id, storeId:store.id, name:storeName(store),
+          reason:'Нет точки на карте. Откройте магазин и сохраните адрес ещё раз.'});
+        continue;
+      }
+      pool.push(...this.demands(store, horizonDay, today));
+    }
+    return pool;
+  }
+
+  consume(pool, visits){
+    for(const v of visits){
+      let idx=-1, bd=Infinity;
+      pool.forEach((p,i)=>{
+        if(p.storeId!==v.storeId) return;
+        const d=Math.abs(daysBetween(p.due, v.day));
+        if(d<bd){ bd=d; idx=i; }
+      });
+      if(idx<0) continue;
+      const p=pool[idx];
+      if(bd<=Math.max(3, Math.floor(p.interval/2))) pool.splice(idx,1);
+    }
+  }
+
+  isEligible(point, day, workdays, today){
+    if(point.due>today){
+      const earliest=addDays(point.due,-3), latest=addDays(point.due,1);
+      if(day<earliest || day>latest) return false;
+    }
+    if(point.prefDays.length){
+      const wd=mondayIndex(day);
+      if(!point.prefDays.includes(wd)){
+        const remains=workdays.some(w=> w>=day && point.prefDays.includes(mondayIndex(w)));
+        const overdue=point.due<day;
+        if(remains && !overdue) return false;
+      }
+    }
+    return true;
+  }
+
+  earlier(a,b){
+    if(a.due!==b.due) return a.due<b.due ? -1 : 1;
+    return dist(this.home,a)-dist(this.home,b);
+  }
+
+  reasonFor(point, workdays, today){
+    if(this.layout([point], null).overflow>0) return 'Дорога туда и обратно не укладывается в рабочий день.';
+    if(point.prefDays.length) return 'Не нашлось дня с учётом пожеланий и дороги.';
+    return 'В эти дни уже нет места с учётом дороги.';
+  }
+
+  make(stores, blockedDays, existingVisits, today){
+    const workdays=this.workdays(today);
+    const horizonDay=workdays[workdays.length-1]||today;
+    const openDays=workdays.filter(d=>!blockedDays.has(d));
+    const skipped=[];
+    let pool=this.buildPool(stores, horizonDay, today, skipped);
+
+    const impossible=pool.filter(pt=>this.layout([pt],null).overflow>0);
+    for(const pt of impossible){
+      skipped.push({id:pt.id, storeId:pt.storeId, name:pt.name,
+        reason:`Даже один визит с дорогой не укладывается с ${clock(this.start)} до ${clock(this.end)}.`});
+    }
+    const impIds=new Set(impossible.map(x=>x.id));
+    pool=pool.filter(x=>!impIds.has(x.id));
+    this.consume(pool, existingVisits);
+
+    const planned=[];
+    for(const day of openDays){
+      const eligible=pool.filter(p=>this.isEligible(p,day,workdays,today));
+      if(!eligible.length) continue;
+      const cluster=this.pickCluster(eligible, day);
+      const fitted=this.fit(cluster);
+      if(!fitted.points.length){
+        const survivor=cluster.slice().sort((a,b)=>this.earlier(a,b))[0];
+        if(survivor && this.layout([survivor],null).overflow>0){
+          pool=pool.filter(x=>x.id!==survivor.id);
+          skipped.push({id:survivor.id, storeId:survivor.storeId, name:survivor.name,
+            reason:'Дорога не укладывается в рабочий день.'});
+        }
+        continue;
+      }
+      const kept=new Set(fitted.points.map(p=>p.id));
+      pool=pool.filter(x=>!kept.has(x.id));
+      planned.push({day, route:fitted.route, points:fitted.points});
+    }
+
+    for(const point of pool.slice().sort((a,b)=>this.earlier(a,b))){
+      let placed=false;
+      for(let i=0;i<planned.length;i++){
+        const day=planned[i].day;
+        if(!this.isEligible(point,day,workdays,today)) continue;
+        const combined=planned[i].points.slice();
+        if(combined.length>=this.target) continue;
+        const anchor=combined[0];
+        if(anchor){
+          if(point.isVienna!==anchor.isVienna) continue;
+          if(!point.isVienna && dist(anchor,point)>80000) continue;
+        }
+        combined.push(point);
+        const routed=this.layout(combined,null);
+        if(routed.overflow===0){
+          planned[i]={day, route:routed, points:this.reorder(combined,routed)};
+          placed=true; break;
+        }
+      }
+      if(placed) pool=pool.filter(x=>x.id!==point.id);
+    }
+
+    for(const point of pool){
+      skipped.push({id:point.id, storeId:point.storeId, name:point.name,
+        reason:this.reasonFor(point, workdays, today)});
+    }
+    planned.sort((a,b)=> a.day<b.day?-1:(a.day>b.day?1:0));
+    return {days:planned, skipped:uniqueSkipped(skipped)};
+  }
+
+  uncovered(stores, plans, today){
+    const workdays=this.workdays(today);
+    const horizonDay=workdays[workdays.length-1]||today;
+    const skipped=[];
+    const pool=this.buildPool(stores, horizonDay, today, skipped);
+    const visits=[];
+    for(const pl of plans){
+      if(pl.day<today) continue;
+      for(const s of pl.stops) if(s.storeId) visits.push({storeId:s.storeId, day:pl.day});
+    }
+    this.consume(pool, visits);
+    for(const pt of pool){
+      skipped.push({id:pt.id, storeId:pt.storeId, name:pt.name,
+        reason:this.reasonFor(pt, workdays, today)});
+    }
+    return uniqueSkipped(skipped);
+  }
+
+  pickCluster(eligible, day){
+    const sorted=eligible.slice().sort((a,b)=>this.earlier(a,b));
+    const wd=mondayIndex(day);
+    const preferred=sorted.filter(p=>p.prefDays.includes(wd));
+    const anchor=preferred[0]||sorted[0];
+    const clustered=sorted.filter(o=> o.isVienna===anchor.isVienna && (anchor.isVienna || dist(anchor,o)<=80000));
+    const picked=[anchor];
+    for(const item of clustered){
+      if(item.id===anchor.id) continue;
+      if(picked.length>=this.target) break;
+      picked.push(item);
+    }
+    return picked;
+  }
+
+  fit(points){
+    const current=points.slice();
+    let route=this.layout(current,null);
+    while(route.overflow>0 && current.length>1){
+      const idx=this.indexToDrop(current);
+      if(idx<0) break;
+      current.splice(idx,1);
+      route=this.layout(current,null);
+    }
+    if(route.overflow>0 || !current.length) return {points:[], route:emptyRoute()};
+    return {points:this.reorder(current,route), route};
+  }
+
+  indexToDrop(points){
+    if(!points.length) return -1;
+    let worst=points[0].due;
+    for(const p of points) if(p.due>worst) worst=p.due;
+    let best=-1, bd=-Infinity;
+    points.forEach((p,i)=>{
+      if(p.due!==worst) return;
+      const d=dist(this.home,p);
+      if(d>bd){ bd=d; best=i; }
+    });
+    return best;
+  }
+
+  reorder(points, route){
+    const by=new Map(points.map(p=>[p.id,p]));
+    return route.stops.map(s=>by.get(s.id)).filter(Boolean);
+  }
+
+  layout(points, anchor){
+    const ordered=this.order(points);
+    const kind = ordered.length && ordered.every(p=>p.isVienna) ? 'city' : 'tour';
+    return this.time(ordered, this.incomingTravels(ordered, kind), kind, anchor);
+  }
+
+  timesKeepingOrder(points, anchor){
+    const kind = points.length && points.every(p=>p.isVienna) ? 'city' : 'tour';
+    return this.time(points, this.incomingTravels(points, kind), kind, anchor);
+  }
+
+  incomingTravels(ordered, kind){
+    return ordered.map((p,i)=> i===0
+      ? (kind==='city' ? 0 : this.travelFromHome(p))
+      : this.travel(ordered[i-1], p));
+  }
+
+  time(ordered, travels, kind, anchor){
+    if(!ordered.length) return emptyRoute();
+    const start = anchor ?? this.start;
+    let cursor=start;
+    const rows=[];
+    ordered.forEach((p,i)=>{
+      const drive=travels[i] ?? 0;
+      if(kind==='tour' || i>0) cursor+=drive;
+      const arrival=cursor;
+      const minutes=Math.max(15, p.visitMinutes);
+      cursor+=minutes;
+      rows.push({id:p.id, storeId:p.storeId, arrival, departure:cursor, travelMinutes:drive, visitMinutes:minutes});
+    });
+    const arriveHome = kind==='tour' ? cursor + this.travelToHome(ordered[ordered.length-1]) : null;
+    const finish = arriveHome ?? cursor;
+    return {
+      kind,
+      leaveHome: kind==='tour' ? start : null,
+      arriveHome,
+      stops: rows,
+      overflow: Math.max(0, finish - this.end)
+    };
+  }
+
+  order(points){
+    if(!points.length) return [];
+    if(points.every(p=>p.isVienna)) return this.orderCity(points);
+    return this.twoOpt(this.orderTour(points));
+  }
+
+  orderCity(points){
+    if(points.length<=1) return points.slice();
+    const start=this.chooseStart(points);
+    let rest=points.filter(p=>p.id!==start.id);
+    const end=this.chooseEnd(rest);
+    if(end) rest=rest.filter(p=>p.id!==end.id);
+    const groups=[
+      rest.filter(p=>p.timePref==='morning'),
+      rest.filter(p=>p.timePref==='any'),
+      rest.filter(p=>p.timePref==='afternoon')
+    ];
+    const ordered=[start];
+    for(const group of groups){
+      const pool=group.slice();
+      while(pool.length){
+        const origin=ordered[ordered.length-1];
+        const idx=minIndex(pool, p=>this.travel(origin,p));
+        ordered.push(pool.splice(idx,1)[0]);
+      }
+    }
+    if(end && end.id!==start.id) ordered.push(end);
+    return ordered;
+  }
+
+  chooseStart(points){
+    const near=points.filter(p=>dist(this.home,p)<=6000 && p.timePref==='morning');
+    if(near.length) return minBy(near, p=>dist(this.home,p));
+    return minBy(points, p=>dist(this.home,p)) ?? points[0];
+  }
+
+  chooseEnd(points){
+    if(!points.length) return null;
+    const near=points.filter(p=>dist(this.home,p)<=6000 && p.timePref==='afternoon');
+    if(near.length) return minBy(near, p=>dist(this.home,p));
+    return minBy(points, p=>dist(this.home,p));
+  }
+
+  orderTour(points){
+    const pool=points.slice(); const ordered=[]; let current=this.home;
+    while(pool.length){
+      const idx=minIndex(pool, p=>dist(current,p));
+      const next=pool.splice(idx,1)[0];
+      ordered.push(next);
+      if(hasXY(next)) current={lat:next.lat, lng:next.lng};
+    }
+    return ordered;
+  }
+
+  twoOpt(route){
+    if(route.length<=3) return route;
+    let best=route.slice(); let improved=true; let passes=0;
+    while(improved && passes<12){
+      improved=false; passes++;
+      for(let s=0;s<best.length-1;s++){
+        for(let e=s+1;e<best.length;e++){
+          const cand=best.slice();
+          const seg=cand.slice(s,e+1).reverse();
+          cand.splice(s, seg.length, ...seg);
+          if(this.tourTravel(cand)+1 < this.tourTravel(best)){
+            best=cand; improved=true;
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  tourTravel(route){
+    if(!route.length) return 0;
+    let total=this.travelFromHome(route[0]);
+    for(let i=1;i<route.length;i++) total+=this.travel(route[i-1], route[i]);
+    total+=this.travelToHome(route[route.length-1]);
+    return total;
+  }
+
+  travelFromHome(p){
+    if(!hasXY(p)) return p.isVienna ? 20 : 75;
+    return estimateMinutes(this.home, p, p.isVienna);
+  }
+  travelToHome(p){ return this.travelFromHome(p); }
+
+  travel(a,b){
+    if(!hasXY(a) || !hasXY(b)) return (a.isVienna && b.isVienna) ? 20 : 60;
+    return estimateMinutes(a, b, a.isVienna && b.isVienna);
+  }
+}
+
+/* ---- CSV import/export (StoreCSV) ---- */
+function splitCSVLine(line, delim){
+  const out=[]; let cur=''; let q=false;
+  for(const ch of line){
+    if(ch==='"'){ q=!q; continue; }
+    if(ch===delim && !q){ out.push(cur.trim()); cur=''; }
+    else cur+=ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+function looksLikeHeader(row){
+  const blob=row.join(' ').toLowerCase();
+  return blob.includes('город')||blob.includes('индекс')||blob.includes('plz')
+    ||blob.includes('название')||blob.includes('firma')||blob.includes('city');
+}
+function defaultColumns(count){
+  if(count===4) return {legal:0, street:1, plz:2, city:3};
+  if(count===3) return {legal:0, street:1, city:2};
+  const keys=['legal','shop','street','plz','city','interval','minutes','wishes','phone','contact'];
+  const m={}; keys.forEach((k,i)=>{ if(i<count) m[k]=i; });
+  return m;
+}
+function columnMap(header){
+  const m={};
+  header.forEach((title,index)=>{
+    const k=norm(title);
+    if(k.includes('вывес')||k.includes('shop')||k.includes('магаз')) m.shop=index;
+    else if(k.includes('юр')||k.includes('legal')||k.includes('firma')||k.includes('назван')||k==='name') m.legal=index;
+    else if(k.includes('улиц')||k.includes('street')||k.includes('adress')||k.includes('address')) m.street=index;
+    else if(k.includes('индекс')||k.includes('plz')||k.includes('postal')) m.plz=index;
+    else if(k.includes('город')||k.includes('city')||k.includes('ort')) m.city=index;
+    else if(k.includes('интервал')||k.includes('дней')||k.includes('days')||k.includes('tage')) m.interval=index;
+    else if(k.includes('минут')||k.includes('minute')) m.minutes=index;
+    else if(k.includes('пожел')||k.includes('wunsch')||k.includes('note')) m.wishes=index;
+    else if(k.includes('тел')||k.includes('phone')) m.phone=index;
+    else if(k.includes('контакт')||k.includes('person')) m.contact=index;
+  });
+  return m;
+}
+function parseRow(row, cols, defMin){
+  const f=k=>{ const i=cols[k]; return (i!=null && i<row.length) ? (row[i]||'').trim() : ''; };
+  const legal=f('legal');
+  let city=f('city');
+  const postal=f('plz');
+  const code=parseInt(postal.replace(/\D/g,''),10);
+  if(!city && code>=1010 && code<=1230) city='Wien';
+  if(!legal || !city) return null;
+  let iv=parseInt(f('interval').replace(/\D/g,''),10); if(isNaN(iv)) iv=14;
+  let mi=parseInt(f('minutes').replace(/\D/g,''),10); if(isNaN(mi)) mi=defMin; if(mi===0) mi=defMin;
+  return {
+    legalName:legal, shopName:f('shop'), street:f('street'), postalCode:postal, city,
+    orderEveryDays:Math.max(1,iv), visitMinutes:Math.max(15,mi),
+    wishes:f('wishes'), phone:f('phone'), contactName:f('contact')
+  };
+}
+function parseStoreList(text, defaultMinutes){
+  let lines=text.split(/\r?\n|\r/).map(s=>s.trim()).filter(Boolean);
+  if(!lines.length) return [];
+  const delim = lines[0].includes(';') ? ';' : (lines[0].includes('\t') ? '\t' : ',');
+  let table=lines.map(l=>splitCSVLine(l,delim));
+  let columns=defaultColumns(Math.max(0, ...table.map(r=>r.length)));
+  if(table.length && looksLikeHeader(table[0])){
+    columns=columnMap(table[0]);
+    table=table.slice(1);
+  }
+  return table.map(r=>parseRow(r,columns,defaultMinutes)).filter(Boolean);
+}
+function csvExport(stores){
+  const head='Юр. название;Вывеска;Улица;Индекс;Город;Интервал дней;Минуты;Пожелания;Телефон;Контакт;Последний визит';
+  const cell=v=>{ const s=String(v??''); return /[;"\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; };
+  const rows=stores.slice()
+    .sort((a,b)=>storeName(a).localeCompare(storeName(b),'ru'))
+    .map(s=>[s.legalName,s.shopName,s.street,s.postalCode,s.city,s.orderEveryDays,s.visitMinutes,
+             s.wishes,s.phone,s.contactName,s.lastVisit||''].map(cell).join(';'));
+  return [head,...rows].join('\n');
+}
+/* PURE-END */
+
+/* ==================================================================
+   APP STATE, PERSISTENCE (localStorage)
+   ================================================================== */
+const KEY = 'monolith-route.v1';
+
+function defaultProfile(){
+  return {
+    homeStreet:'', homePostalCode:'1220', homeCity:'Wien',
+    homeLatitude:48.2410, homeLongitude:16.4500,
+    startMinutes:9*60, endMinutes:18*60,
+    targetVisits:8, defaultVisitMinutes:40, horizonWorkdays:10
+  };
+}
+function loadState(){
+  try{
+    const raw=localStorage.getItem(KEY);
+    if(raw){
+      const d=JSON.parse(raw);
+      return {profile:{...defaultProfile(), ...(d.profile||{})}, stores:d.stores||[], plans:d.plans||[]};
+    }
+  }catch(e){}
+  return {profile:defaultProfile(), stores:[], plans:[]};
+}
+let state = loadState();
+
+function persist(){
+  try{
+    localStorage.setItem(KEY, JSON.stringify(state));
+  }catch(e){
+    showAlert('Данные','Не удалось сохранить данные на этом устройстве. Освободите место в Safari.');
+  }
+}
+
+function newStore(o={}){
+  return {
+    id:(crypto.randomUUID ? crypto.randomUUID() : 'id'+Date.now().toString(36)+Math.random().toString(36).slice(2)),
+    legalName:o.legalName||'', shopName:o.shopName||'', street:o.street||'',
+    postalCode:o.postalCode||'', city:o.city||'',
+    latitude:null, longitude:null,
+    orderEveryDays:Math.max(1, o.orderEveryDays ?? 14),
+    visitMinutes:Math.max(15, o.visitMinutes ?? 40),
+    preferredWeekdays:o.preferredWeekdays||[],
+    timePreference:o.timePreference||'any',
+    wishes:o.wishes||'', contactName:o.contactName||'', phone:o.phone||'',
+    lastVisit:o.lastVisit||null, isActive:true, createdAt:Date.now()
+  };
+}
+function newId(){
+  return crypto.randomUUID ? crypto.randomUUID() : 'id'+Date.now().toString(36)+Math.random().toString(36).slice(2);
+}
+
+const ui = {tab:'schedule', dayId:null, storeSearch:'', storeFilter:'all', refining:false, homeBusy:false};
+const sheetCtx = {render:null, onInput:null, onModel:null};
+const alertCtx = {onOk:null};
+const draft = {};
+let importText = '';
+
+function storeMap(){ return new Map(state.stores.map(s=>[s.id,s])); }
+function planById(id){ return state.plans.find(p=>p.id===id) || null; }
+function currentPlan(){ return ui.dayId ? planById(ui.dayId) : null; }
+function sortedPlans(){ return state.plans.slice().sort((a,b)=> a.day<b.day?-1:(a.day>b.day?1:0)); }
+function homeCoord(){ return {lat:state.profile.homeLatitude, lng:state.profile.homeLongitude}; }
+function homeLine(p){
+  const street=(p.homeStreet||'').trim();
+  const place=[p.homePostalCode,p.homeCity].map(x=>(x||'').trim()).filter(Boolean).join(' ');
+  if(!street) return place || '1220 Wien';
+  return [street, place].filter(Boolean).join(', ');
+}
+
+/* ==================================================================
+   NETWORK: geocoding (Nominatim/OSM) and driving time (OSRM)
+   Both are optional; the app works offline with estimates.
+   ================================================================== */
+async function geocode(street, postal, city){
+  const line=[street,postal,city].map(x=>(x||'').trim()).filter(Boolean).join(' ');
+  if(!line) return null;
+  try{
+    const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='
+      + encodeURIComponent(line+', Austria');
+    const r=await fetch(url,{headers:{'Accept-Language':'de,ru'}});
+    if(!r.ok) return null;
+    const j=await r.json();
+    if(!j.length) return null;
+    const lat=parseFloat(j[0].lat), lng=parseFloat(j[0].lon);
+    return (isNaN(lat)||isNaN(lng)) ? null : {lat, lng};
+  }catch(e){ return null; }
+}
+
+async function drivingMinutes(a,b){
+  try{
+    const url=`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=false`;
+    const r=await fetch(url,{signal: window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined});
+    if(!r.ok) return null;
+    const j=await r.json();
+    const sec=j.routes && j.routes[0] && j.routes[0].duration;
+    return typeof sec==='number' ? Math.max(1, Math.round(sec/60)) : null;
+  }catch(e){ return null; }
+}
+
+/* ==================================================================
+   PLAN OPERATIONS (ScheduleMaker, RoadTime, apply)
+   ================================================================== */
+function applyPlan(plan, reorder){
+  const stMap=storeMap();
+  const stops=orderedStops(plan);
+  const points=stops.map(s=>pointFromStop(s, stMap.get(s.storeId), plan.day));
+  const planner=new RoutePlanner(state.profile);
+  const route = reorder
+    ? planner.layout(points, plan.anchorMinutes)
+    : planner.timesKeepingOrder(points, plan.anchorMinutes);
+  plan.kind=route.kind;
+  plan.leaveHome=route.leaveHome;
+  plan.arriveHome=route.arriveHome;
+  plan.overflowMinutes=route.overflow;
+  const byId=new Map(route.stops.map(s=>[s.id,s]));
+  for(const s of stops){
+    const t=byId.get(s.id);
+    if(!t) continue;
+    s.arrival=t.arrival; s.departure=t.departure; s.travelMinutes=t.travelMinutes;
+    if(reorder){
+      const idx=route.stops.findIndex(x=>x.id===s.id);
+      if(idx>=0) s.position=idx;
+    }
+  }
+}
+
+function rebuildSchedule(replaceCustom){
+  const today=todayVienna();
+  state.plans=state.plans.filter(p=> !(p.day>=today && (replaceCustom || !p.isCustom)));
+  const kept=state.plans.filter(p=>p.day>=today);
+  const blocked=new Set(kept.map(p=>p.day));
+  const existing=[];
+  for(const p of kept) for(const s of p.stops) if(s.storeId) existing.push({storeId:s.storeId, day:p.day});
+  const drafted=new RoutePlanner(state.profile).make(state.stores, blocked, existing, today);
+  for(const item of drafted.days){
+    state.plans.push({
+      id:newId(), day:item.day, kind:item.route.kind, isCustom:false, note:'',
+      leaveHome:item.route.leaveHome, arriveHome:item.route.arriveHome,
+      anchorMinutes:null, overflowMinutes:item.route.overflow,
+      stops:item.route.stops.map((s,i)=>({
+        id:newId(), storeId:s.storeId, position:i, arrival:s.arrival, departure:s.departure,
+        travelMinutes:s.travelMinutes, plannedMinutes:s.visitMinutes, done:false
+      }))
+    });
+  }
+  persist();
+}
+
+function addStopToPlan(plan, storeId){
+  const st=storeMap().get(storeId);
+  if(!st || plan.stops.some(s=>s.storeId===storeId)) return;
+  const position = plan.stops.length ? Math.max(...plan.stops.map(s=>s.position))+1 : 0;
+  plan.stops.push({id:newId(), storeId, position, arrival:0, departure:0, travelMinutes:0,
+    plannedMinutes:st.visitMinutes, done:false});
+  plan.isCustom=true;
+  applyPlan(plan,false);
+  persist();
+}
+
+function toggleDone(plan, stop){
+  stop.done=!stop.done;
+  plan.isCustom=true;
+  if(stop.done){
+    const st=storeMap().get(stop.storeId);
+    if(st) st.lastVisit = st.lastVisit ? (st.lastVisit>plan.day ? st.lastVisit : plan.day) : plan.day;
+  }
+  persist();
+}
+
+async function refineRoad(plan){
+  const stops=orderedStops(plan);
+  if(!stops.length) return 'В дне нет магазинов.';
+  const stMap=storeMap();
+  const pts=[];
+  for(const s of stops){
+    const st=stMap.get(s.storeId);
+    if(!st) return 'У части магазинов нет адреса на карте.';
+    pts.push({
+      id:s.id, storeId:st.id, name:storeName(st), lat:st.latitude, lng:st.longitude,
+      isVienna:isInVienna(st), visitMinutes:s.plannedMinutes, timePref:st.timePreference,
+      prefDays:st.preferredWeekdays||[], due:plan.day, interval:st.orderEveryDays
+    });
+  }
+  if(pts.some(p=>!hasXY(p))) return 'У части магазинов нет адреса на карте.';
+  const kind = pts.every(p=>p.isVienna) ? 'city' : 'tour';
+  const home=homeCoord();
+  const travels=[];
+  for(let i=0;i<pts.length;i++){
+    const dest=pts[i];
+    let origin;
+    if(i===0){
+      if(kind==='city'){ travels.push(0); continue; }
+      origin=home;
+    } else origin=pts[i-1];
+    const minutes=await drivingMinutes(origin, dest);
+    if(minutes!=null) travels.push(minutes);
+    else {
+      const urban = i===0 ? dest.isVienna : (pts[i-1].isVienna && dest.isVienna);
+      travels.push(estimateMinutes(origin, dest, urban));
+    }
+  }
+  const route=new RoutePlanner(state.profile).time(pts, travels, kind, plan.anchorMinutes);
+  plan.kind=route.kind;
+  plan.leaveHome=route.leaveHome;
+  plan.arriveHome=route.arriveHome;
+  plan.overflowMinutes=route.overflow;
+  plan.isCustom=true;
+  stops.forEach((s,i)=>{
+    const t=route.stops[i];
+    if(!t) return;
+    s.arrival=t.arrival; s.departure=t.departure; s.travelMinutes=t.travelMinutes; s.position=i;
+  });
+  if(route.overflow>0) return `Время в пути обновлено. День длиннее рабочего окна на ${route.overflow} мин.`;
+  return null;
+}
+
+function deleteStore(id){
+  state.stores=state.stores.filter(s=>s.id!==id);
+  for(const p of state.plans){
+    p.stops=p.stops.filter(s=>s.storeId!==id);
+    reindex(p);
+  }
+}
+
+/* ==================================================================
+   RENDERING HELPERS
+   ================================================================== */
+function $(sel){ return document.querySelector(sel); }
+function esc(s){
+  return String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function clamp(v,min,max){ return Math.min(max, Math.max(min, v)); }
+function empty(title, text, actions){
+  return `<div class="empty"><h2>${esc(title)}</h2><p>${esc(text)}</p>${actions||''}</div>`;
+}
+function field(label, model, value, opts={}){
+  return `<div class="field"><label>${esc(label)}</label>`
+    + `<input type="${opts.type||'text'}" data-model="${model}" data-live value="${esc(value)}"`
+    + `${opts.inputmode?` inputmode="${opts.inputmode}"`:''}${opts.placeholder?` placeholder="${esc(opts.placeholder)}"`:''}></div>`;
+}
+function stepBtns(act, extra, min, max, step){
+  return `<div class="stepper">`
+    + `<button data-act="${act}" ${extra} data-delta="-1" data-min="${min}" data-max="${max}" data-step="${step}">−</button>`
+    + `<button data-act="${act}" ${extra} data-delta="1" data-min="${min}" data-max="${max}" data-step="${step}">+</button></div>`;
+}
+function menuHTML(title, msg, items){
+  return `${title?`<div class="sheet-h" style="grid-template-columns:1fr"><span style="text-align:center">${esc(title)}</span></div>`:''}`
+    + `${msg?`<div class="sheet-msg">${esc(msg)}</div>`:''}`
+    + `<div class="group" style="margin:12px 16px 8px">${items.map(i=>
+        `<button class="row-link ${i.red?'red':'blue-btn'}" style="text-align:center" data-act="${i.act}" ${i.attrs||''}>${esc(i.label)}</button>`
+      ).join('')}</div>`
+    + `<div class="group" style="margin:8px 16px"><button class="row-link blue-btn bold" style="text-align:center" data-act="close-sheet">Отмена</button></div>`;
+}
+
+function openSheet(renderFn){
+  sheetCtx.render=renderFn; sheetCtx.onInput=null; sheetCtx.onModel=null;
+  renderSheet();
+}
+function renderSheet(){
+  const host=$('#sheet');
+  if(!sheetCtx.render){ host.innerHTML=''; return; }
+  host.innerHTML = `<div class="backdrop" data-act="close-sheet"></div>`
+    + `<div class="sheet" role="dialog" aria-modal="true"><div class="grabber"></div>${sheetCtx.render()}</div>`;
+}
+function closeSheet(){
+  sheetCtx.render=null; sheetCtx.onInput=null; sheetCtx.onModel=null;
+  renderSheet();
+}
+function showAlert(title, message, onOk){
+  alertCtx.onOk=onOk||null;
+  $('#alert').innerHTML = `<div class="alert-wrap"><div class="alert">`
+    + `<div class="t">${esc(title)}</div><div class="m">${esc(message)}</div>`
+    + `<button data-act="alert-ok">Хорошо</button></div></div>`;
+}
+function showBusy(text){ $('#busyText').textContent=text; $('#busy').hidden=false; }
+function hideBusy(){ $('#busy').hidden=true; }
+
+/* ---- Tabs ---- */
+const ICONS = {
+  schedule:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  stores:'<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3"/></svg>',
+  settings:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>'
+};
+function tabsHTML(){
+  const tabs=[['schedule','График'],['stores','Магазины'],['settings','Настройки']];
+  return tabs.map(([id,label])=>
+    `<button class="tab ${ui.tab===id?'on':''}" data-act="tab" data-tab="${id}">${ICONS[id]}<span>${label}</span></button>`
+  ).join('');
+}
+
+/* ---- Schedule tab ---- */
+function planRowHTML(pl){
+  const ord=orderedStops(pl);
+  const head=`${ord.length} ${storesWord(ord.length)}`;
+  let sum=head;
+  if(pl.kind==='tour' && pl.leaveHome!=null && pl.arriveHome!=null){
+    sum=`${head} · из дома ${clock(pl.leaveHome)} · дома ${clock(pl.arriveHome)}`;
+  } else if(ord.length){
+    sum=`${head} · ${clock(ord[0].arrival)}–${clock(ord[ord.length-1].departure)}`;
+  }
+  return `<button class="row-link" data-act="open-day" data-id="${pl.id}">`
+    + `<div class="row-between"><span class="bold" style="font-size:17px">${esc(dayTitle(pl.day))}</span>`
+    + `<span class="badge ${pl.kind}">${pl.kind==='city'?'Вена':'Выезд'}</span></div>`
+    + `<div class="sub">${esc(sum)}</div>`
+    + `${pl.isCustom?'<div class="cap">Есть ручные правки</div>':''}`
+    + `${pl.overflowMinutes>0?`<div class="cap red">Длиннее окна на ${pl.overflowMinutes} мин</div>`:''}`
+    + `</button>`;
+}
+
+function scheduleHTML(){
+  const today=todayVienna();
+  const p=state.profile;
+  const activeStores=state.stores.filter(s=>s.isActive);
+  const visible=sortedPlans().filter(x=>x.day>=weekStart(today));
+  let body='';
+  if(!activeStores.length){
+    body=empty('Сначала магазины','Добавьте базу тех, кто уже заказывает. График строится из неё.');
+  } else if(!visible.length){
+    body=empty('Графика ещё нет',
+      `Приложение разложит визиты по дням: в Вене с ${clock(p.startMinutes)} до ${clock(p.endMinutes)} у клиентов, за Веной — с выездом из дома и возвращением домой.`,
+      `<button class="btn-primary" data-act="rebuild-soft">Составить график</button>`);
+  } else {
+    const weeks=[...new Set(visible.map(x=>weekStart(x.day)))].sort();
+    body=weeks.map(w=>
+      `<div class="section-h">${esc(weekTitle(w))}</div>`
+      + `<div class="group">${visible.filter(x=>weekStart(x.day)===w).map(planRowHTML).join('')}</div>`
+    ).join('');
+    const unc=new RoutePlanner(p).uncovered(state.stores, state.plans, today);
+    if(unc.length){
+      body+=`<div class="section-h">Не вошли в график</div><div class="group">`
+        + unc.map(x=>`<button class="row-link" data-act="pick-day" data-store="${x.storeId}">`
+          + `<div class="bold" style="font-size:17px">${esc(x.name)}</div>`
+          + `<div class="sub">${esc(x.reason)}</div></button>`).join('')
+        + `</div>`;
+    }
+  }
+  return `<header class="header"><h1>График</h1>`
+    + `${activeStores.length?'<button class="blue-btn" style="font-size:17px" data-act="rebuild-menu">Составить</button>':''}</header>`
+    + body;
+}
+
+/* ---- Day detail (pushed screen) ---- */
+function routeLink(plan){
+  const stMap=storeMap();
+  const pts=orderedStops(plan).map(s=>stMap.get(s.storeId))
+    .filter(x=>x && x.latitude!=null && x.longitude!=null)
+    .map(x=>`${x.latitude},${x.longitude}`);
+  if(!pts.length) return '';
+  const home=`${state.profile.homeLatitude},${state.profile.homeLongitude}`;
+  let origin, dest, way;
+  if(plan.kind==='tour'){ origin=home; dest=home; way=pts; }
+  else { origin=pts[0]; dest=pts[pts.length-1]; way=pts.slice(1,-1); }
+  let url=`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}`
+    + `&destination=${encodeURIComponent(dest)}&travelmode=driving`;
+  if(way.length) url+=`&waypoints=${encodeURIComponent(way.join('|'))}`;
+  return url;
+}
+
+function stopHTML(s, plan, i, n, stMap){
+  const st=stMap.get(s.storeId);
+  const tour=plan.kind==='tour';
+  const name=st ? storeName(st) : 'Магазин удалён';
+  let travelTxt='';
+  if(s.travelMinutes>0) travelTxt = (tour && i===0) ? `${s.travelMinutes} мин от дома` : `${s.travelMinutes} мин в пути`;
+  return `<div class="stop ${s.done?'done':''}">`
+    + `<div class="row-between"><span class="mono">${clock(s.arrival)}–${clock(s.departure)}</span>`
+    + `${s.done?'<span class="green">✓</span>':''}</div>`
+    + `<div class="bold" style="font-size:17px;margin-top:2px">${esc(name)}</div>`
+    + `${st && st.legalName!==name ? `<div class="sub">${esc(st.legalName)}</div>` : ''}`
+    + `${st && addressLine(st) ? `<div class="sub">${esc(addressLine(st))}</div>` : ''}`
+    + `${travelTxt ? `<div class="cap">${esc(travelTxt)}</div>` : ''}`
+    + `${st && st.wishes ? `<div style="font-size:15px;margin-top:4px;white-space:pre-line">${esc(st.wishes)}</div>` : ''}`
+    + `${st && st.phone ? `<a href="tel:${esc(telDigits(st.phone))}" style="font-size:15px;display:inline-block;margin-top:4px">${esc(st.phone)}</a>` : ''}`
+    + `<div class="stop-actions">`
+    + `<button data-act="stop-up" data-id="${s.id}" ${i===0?'disabled':''}>Выше</button>`
+    + `<button data-act="stop-down" data-id="${s.id}" ${i===n-1?'disabled':''}>Ниже</button>`
+    + `<span style="flex:1"></span>`
+    + `<button data-act="stop-done" data-id="${s.id}">${s.done?'Сделан':'Отметить'}</button>`
+    + `<button class="red" data-act="stop-remove" data-id="${s.id}">Убрать</button></div>`
+    + `<div class="row" style="padding:10px 0 0;min-height:0;border:0"><span class="cap">Визит ${s.plannedMinutes} мин</span>`
+    + `${stepBtns('stop-minutes', `data-id="${s.id}"`, 15, 180, 5)}</div>`
+    + `</div>`;
+}
+
+function dayHTML(plan){
+  const p=state.profile;
+  const stMap=storeMap();
+  const stops=orderedStops(plan);
+  const tour=plan.kind==='tour';
+  const link=routeLink(plan);
+  return `<header class="header-small"><button class="blue-btn" data-act="back">‹ График</button>`
+    + `<span class="hs-title">${esc(dayTitle(plan.day))}</span>`
+    + `<button class="blue-btn" data-act="day-menu" style="font-size:22px;line-height:1">⋯</button></header>`
+    + `${plan.overflowMinutes>0 ? `<div class="foot red" style="padding:14px 32px 0">День выходит за рабочее окно на ${plan.overflowMinutes} мин. Уберите точку или сократите визит.</div>` : ''}`
+    + `${ui.refining ? `<div class="foot" style="padding-top:14px">Считаю дорогу…</div>` : ''}`
+    + `<div class="group" style="margin-top:16px">`
+    + `<div class="field"><label>Дата</label><input type="date" data-model="plan.day" data-kind="date" value="${plan.day}"></div>`
+    + `<div class="field"><label>${tour?'Выезд из дома':'Первый визит'}</label>`
+    + `<input type="time" data-model="plan.anchorMinutes" data-kind="time" value="${clock(plan.anchorMinutes ?? p.startMinutes)}"></div>`
+    + `<div class="field" style="align-items:flex-start"><textarea class="note" rows="2" placeholder="Заметка на день" data-model="plan.note" data-live>${esc(plan.note||'')}</textarea></div>`
+    + `${link ? `<a class="row-link blue-btn" href="${esc(link)}" target="_blank" rel="noopener">Открыть маршрут в Картах</a>` : ''}`
+    + `</div>`
+    + `<div class="section-h">Точки</div>`
+    + `<div class="group">`
+    + `${tour && plan.leaveHome!=null ? `<div class="row"><span class="sub">Из дома в ${clock(plan.leaveHome)}</span></div>` : ''}`
+    + `${stops.map((s,i)=>stopHTML(s,plan,i,stops.length,stMap)).join('')}`
+    + `${tour && plan.arriveHome!=null ? `<div class="row"><span class="sub">Дома в ${clock(plan.arriveHome)}</span></div>` : ''}`
+    + `</div>`
+    + `${plan.kind==='city' ? `<div class="foot">К первому клиенту нужно быть к началу визита. После последнего — дорога домой уже вне окна.</div>` : ''}`
+    + `<div style="height:12px"></div>`;
+}
+
+/* ---- Stores tab ---- */
+const FILTERS=[['all','Все'],['due','Пора ехать'],['vienna','Вена'],['tour','За Веной']];
+
+function storeListHTML(){
+  const q=ui.storeSearch.trim().toLowerCase();
+  const today=todayVienna();
+  const list=state.stores.filter(s=>{
+    if(!s.isActive) return false;
+    const hay=[s.legalName,s.shopName,s.city,s.street,s.postalCode].join(' ').toLowerCase();
+    if(q && !hay.includes(q)) return false;
+    switch(ui.storeFilter){
+      case 'due':    return daysBetween(today, nextDue(s,today)) <= 0;
+      case 'vienna': return isInVienna(s);
+      case 'tour':   return !isInVienna(s);
+      default:       return true;
+    }
+  }).sort((a,b)=>{
+    const da=nextDue(a,today), db=nextDue(b,today);
+    return da<db?-1:(da>db?1:0);
+  });
+  if(!list.length) return `<div class="empty" style="padding:32px"><p>Ничего не найдено</p></div>`;
+  return `<div class="group">${list.map(s=>{
+    const due=dueLabel(s,today);
+    const red=isOverdue(s) || due==='пора ехать';
+    const shop=(s.shopName||'').trim();
+    return `<button class="row-link" data-act="edit-store" data-id="${s.id}">`
+      + `<div class="bold" style="font-size:17px">${esc(storeName(s))}</div>`
+      + `${shop?`<div class="sub">${esc(s.legalName)}</div>`:''}`
+      + `<div class="sub">${esc(addressLine(s))}</div>`
+      + `<div class="row-between cap" style="margin-top:4px"><span>каждые ${s.orderEveryDays} ${daysWord(s.orderEveryDays)}</span>`
+      + `<span class="${red?'red':''}">${esc(due)}</span></div></button>`;
+  }).join('')}</div>`;
+}
+
+function storesHTML(){
+  const header=`<header class="header"><h1>Магазины</h1>`
+    + `<button class="blue-btn" data-act="store-menu" style="font-size:22px;line-height:1">⋯</button></header>`;
+  if(!state.stores.length){
+    return header + empty('Пока нет магазинов',
+      'Добавьте тех, кто уже заказывает: юр. название, адрес и как часто нужен визит.',
+      `<button class="btn-primary" data-act="edit-store">Добавить магазин</button>`
+      + `<button class="btn-plain" data-act="import-open">Вставить список</button>`);
+  }
+  const chips=FILTERS.map(([id,label])=>
+    `<button class="chip ${ui.storeFilter===id?'on':''}" data-act="store-filter" data-filter="${id}">${label}</button>`).join('');
+  return header
+    + `<div class="search"><input data-input="store-search" placeholder="Название, город, адрес" value="${esc(ui.storeSearch)}"></div>`
+    + `<div class="chips">${chips}</div>`
+    + `<div id="storeList">${storeListHTML()}</div>`;
+}
+
+/* ---- Settings tab ---- */
+function settingsHTML(){
+  const p=state.profile;
+  return `<header class="header"><h1>Настройки</h1></header>`
+    + `<div class="section-h">Дом</div>`
+    + `<div class="group">`
+    + field('Улица и дом','profile.homeStreet',p.homeStreet)
+    + field('Индекс','profile.homePostalCode',p.homePostalCode,{inputmode:'numeric'})
+    + field('Город','profile.homeCity',p.homeCity)
+    + `<button class="row-link blue-btn" data-act="find-home" ${ui.homeBusy?'disabled':''}>${ui.homeBusy?'Ищу…':'Найти дом на карте'}</button>`
+    + `</div>`
+    + `<div class="foot">Пока улица не найдена, дом считается центром 22-го района. Первые и последние венские визиты ставятся ближе к этой точке.</div>`
+    + `<div class="section-h">Рабочий день</div>`
+    + `<div class="group">`
+    + `<div class="field"><label>Начало</label><input type="time" data-model="profile.startMinutes" data-kind="time" data-render value="${clock(p.startMinutes)}"></div>`
+    + `<div class="field"><label>Конец</label><input type="time" data-model="profile.endMinutes" data-kind="time" data-render value="${clock(p.endMinutes)}"></div>`
+    + `<div class="row"><span>До ${p.targetVisits} ${storesWord(p.targetVisits)} в день</span>${stepBtns('step', 'data-model="profile.targetVisits"', 1, 12, 1)}</div>`
+    + `<div class="row"><span>Новый визит ${p.defaultVisitMinutes} мин</span>${stepBtns('step', 'data-model="profile.defaultVisitMinutes"', 15, 180, 5)}</div>`
+    + `<div class="row"><span>График на ${p.horizonWorkdays} рабочих дней</span>${stepBtns('step', 'data-model="profile.horizonWorkdays"', 5, 20, 1)}</div>`
+    + `</div>`
+    + `<div class="section-h">Как строится день</div>`
+    + `<div class="foot" style="padding-top:6px;line-height:1.4">В Вене первый визит начинается в ${clock(p.startMinutes)}, последний заканчивается в ${clock(p.endMinutes)}. Утренняя дорога к первому клиенту и вечерняя дорога домой в это окно не входят, поэтому крайние точки дня ставятся ближе к дому.</div>`
+    + `<div class="foot" style="padding-top:10px;line-height:1.4">За Веной выезд из дома в ${clock(p.startMinutes)}, а дома нужно быть к ${clock(p.endMinutes)}. Если дорога длинная, магазинов в дне будет меньше восьми.</div>`
+    + `<div class="foot" style="padding-top:10px;line-height:1.4">После смены дома или часов откройте график и составьте его ещё раз.</div>`;
+}
+
+/* ---- Main render ---- */
+function render(){
+  const plan = ui.dayId ? currentPlan() : null;
+  if(ui.dayId && !plan) ui.dayId=null;
+  const html = plan ? dayHTML(plan)
+    : ui.tab==='stores' ? storesHTML()
+    : ui.tab==='settings' ? settingsHTML()
+    : scheduleHTML();
+  $('#content').innerHTML = html;
+  $('#tabbar').innerHTML = tabsHTML();
+}
+
+/* ==================================================================
+   STORE EDITOR, IMPORT, MENUS
+   ================================================================== */
+function openStoreEditor(id){
+  const st = id ? state.stores.find(s=>s.id===id) : null;
+  for(const k of Object.keys(draft)) delete draft[k];
+  if(st){
+    Object.assign(draft, {
+      id:st.id, legalName:st.legalName, shopName:st.shopName, street:st.street,
+      postalCode:st.postalCode, city:st.city, interval:st.orderEveryDays, minutes:st.visitMinutes,
+      weekdays:[...st.preferredWeekdays], timePreference:st.timePreference, wishes:st.wishes,
+      contact:st.contactName, phone:st.phone,
+      knowsLastVisit:!!st.lastVisit, lastVisit:st.lastVisit || todayVienna()
+    });
+  } else {
+    Object.assign(draft, {
+      id:null, legalName:'', shopName:'', street:'', postalCode:'', city:'',
+      interval:14, minutes:state.profile.defaultVisitMinutes, weekdays:[], timePreference:'any',
+      wishes:'', contact:'', phone:'', knowsLastVisit:false, lastVisit:todayVienna()
+    });
+  }
+  openSheet(editorHTML);
+  sheetCtx.onModel = updateSaveState;
+}
+
+function draftValid(){ return draft.legalName.trim() && draft.city.trim(); }
+function updateSaveState(){
+  const b=document.getElementById('saveBtn');
+  if(b) b.disabled = !draftValid() || b.dataset.busy==='1';
+}
+
+function editorHTML(){
+  const d=draft;
+  const wdNames=['пн','вт','ср','чт','пт'];
+  return `<div class="sheet-h"><button class="blue-btn" data-act="close-sheet" style="font-weight:400">Закрыть</button>`
+    + `<span>${d.id?'Магазин':'Новый магазин'}</span>`
+    + `<button id="saveBtn" class="blue-btn" data-act="save-store" ${draftValid()?'':'disabled'}>Сохранить</button></div>`
+    + `<div class="section-h">Магазин</div>`
+    + `<div class="group">`
+    + field('Юр. название','draft.legalName',d.legalName)
+    + field('Вывеска, если отличается','draft.shopName',d.shopName)
+    + field('Улица и дом','draft.street',d.street)
+    + field('Индекс','draft.postalCode',d.postalCode,{inputmode:'numeric'})
+    + field('Город','draft.city',d.city)
+    + `</div>`
+    + `<div class="section-h">Как часто заказ</div>`
+    + `<div class="group">`
+    + `<div class="row"><span>Каждые ${d.interval} ${daysWord(d.interval)}</span>${stepBtns('step','data-model="draft.interval" data-sheet="1"',1,180,1)}</div>`
+    + `<div class="row"><span>Визит ${d.minutes} мин</span>${stepBtns('step','data-model="draft.minutes" data-sheet="1"',15,180,5)}</div>`
+    + `<div class="row"><span>Знаю дату последнего визита</span>`
+    + `<input type="checkbox" class="switch" data-model="draft.knowsLastVisit" data-kind="bool" data-sheet="1" ${d.knowsLastVisit?'checked':''}></div>`
+    + `${d.knowsLastVisit ? `<div class="field"><label>Последний визит</label><input type="date" data-model="draft.lastVisit" value="${d.lastVisit}"></div>` : ''}`
+    + `</div>`
+    + `<div class="section-h">Пожелания</div>`
+    + `<div class="group">`
+    + `<div class="row"><span>Дни</span><div class="wd">${[1,2,3,4,5].map(n=>
+        `<button class="wd-btn ${d.weekdays.includes(n)?'on':''}" data-act="ed-weekday" data-day="${n}">${wdNames[n-1]}</button>`).join('')}</div></div>`
+    + `<div class="field"><label>Время</label><select data-model="draft.timePreference">`
+    + `<option value="any" ${d.timePreference==='any'?'selected':''}>Не важно</option>`
+    + `<option value="morning" ${d.timePreference==='morning'?'selected':''}>Утро</option>`
+    + `<option value="afternoon" ${d.timePreference==='afternoon'?'selected':''}>После обеда</option></select></div>`
+    + `<div class="field" style="align-items:flex-start"><textarea class="note" rows="3" placeholder="Заметка: позвонить, подъезд, что берут" data-model="draft.wishes" data-live>${esc(d.wishes)}</textarea></div>`
+    + `</div>`
+    + `<div class="section-h">Связь</div>`
+    + `<div class="group">`
+    + field('Контакт','draft.contact',d.contact)
+    + field('Телефон','draft.phone',d.phone,{type:'tel'})
+    + `</div>`
+    + `${d.id ? `<div class="group" style="margin-top:24px"><button class="row-link red" style="text-align:center" data-act="delete-store" data-id="${d.id}">Удалить магазин</button></div>` : ''}`;
+}
+
+async function saveStore(){
+  if(!draftValid()) return;
+  const d=draft;
+  let target = d.id ? state.stores.find(s=>s.id===d.id) : null;
+  if(!target){ target=newStore({}); state.stores.push(target); }
+  Object.assign(target, {
+    legalName:d.legalName.trim(), shopName:d.shopName.trim(), street:d.street.trim(),
+    postalCode:d.postalCode.trim(), city:d.city.trim(),
+    orderEveryDays:Math.max(1,d.interval), visitMinutes:Math.max(15,d.minutes),
+    preferredWeekdays:[...d.weekdays].sort(), timePreference:d.timePreference,
+    wishes:d.wishes.trim(), contactName:d.contact.trim(), phone:d.phone.trim(),
+    lastVisit: d.knowsLastVisit ? d.lastVisit : null
+  });
+  const btn=document.getElementById('saveBtn');
+  if(btn){ btn.dataset.busy='1'; btn.disabled=true; btn.textContent='Сохраняю…'; }
+  const c=await geocode(target.street, target.postalCode, target.city);
+  if(c){ target.latitude=c.lat; target.longitude=c.lng; }
+  persist();
+  render();
+  if(c){
+    closeSheet();
+  } else {
+    showAlert('Адрес','Магазин сохранён, но точка на карте не нашлась. Проверьте улицу, индекс и город — без точки он не попадёт в график.', closeSheet);
+  }
+}
+
+function openImport(){
+  importText='';
+  openSheet(()=>`<div class="sheet-h"><button class="blue-btn" data-act="close-sheet" style="font-weight:400">Закрыть</button>`
+    + `<span>Список</span><button id="importBtn" class="blue-btn" data-act="import-run" disabled>Добавить</button></div>`
+    + `<div class="foot" style="padding:14px 16px 4px">Одна строка — один магазин. Удобно из Excel: юр. название; вывеска; улица; индекс; город; интервал дней; минуты; пожелания; телефон; контакт.</div>`
+    + `<div class="group" style="margin:12px 16px"><textarea data-input="import" class="note" rows="12" `
+    + `style="padding:12px 16px;min-height:240px;font-size:15px" placeholder="Вставьте строки из таблицы"></textarea></div>`);
+}
+
+function importRun(){
+  const rows=parseStoreList(importText, state.profile.defaultVisitMinutes);
+  if(!rows.length){
+    showAlert('Импорт','Не разобрал ни одной строки. Нужны хотя бы юр. название и город.');
+    return;
+  }
+  for(const r of rows) state.stores.push(newStore(r));
+  persist();
+  render();
+  showAlert('Импорт', `Добавил ${rows.length} ${storesWord(rows.length)}. Откройте меню магазинов и нажмите «Найти адреса на карте».`, ()=>closeSheet());
+}
+
+async function geocodeMissing(){
+  closeSheet();
+  const missing=state.stores.filter(s=>s.isActive && (s.latitude==null || s.longitude==null));
+  if(!missing.length){
+    showAlert('Адреса','У всех магазинов уже есть точка на карте.');
+    return;
+  }
+  showBusy('Ищу адреса…');
+  let found=0;
+  for(const s of missing){
+    const c=await geocode(s.street, s.postalCode, s.city);
+    if(c){ s.latitude=c.lat; s.longitude=c.lng; found++; }
+    /* Nominatim: не более одного запроса в секунду */
+    await new Promise(r=>setTimeout(r,1100));
+  }
+  hideBusy();
+  persist();
+  render();
+  showAlert('Адреса', `Нашёл ${found} из ${missing.length}.`);
+}
+
+function exportCSV(){
+  closeSheet();
+  const blob=new Blob(['\uFEFF'+csvExport(state.stores)], {type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download='magaziny.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 4000);
+}
+
+function openStorePicker(plan){
+  const rows=(q)=>{
+    const used=new Set(plan.stops.map(s=>s.storeId));
+    const qq=(q||'').trim().toLowerCase();
+    const list=state.stores.filter(s=>s.isActive && !used.has(s.id) && (!qq ||
+      [s.legalName,s.shopName,s.city,s.street].join(' ').toLowerCase().includes(qq)));
+    if(!list.length) return `<div class="row"><span class="sub">Нет подходящих магазинов</span></div>`;
+    return list.map(s=>`<button class="row-link" data-act="add-store" data-plan="${plan.id}" data-store="${s.id}">`
+      + `<div>${esc(storeName(s))}</div><div class="cap">${esc(addressLine(s))}</div></button>`).join('');
+  };
+  openSheet(()=>`<div class="sheet-h"><span></span><span>Добавить</span>`
+    + `<button class="blue-btn" data-act="close-sheet" style="font-weight:400">Закрыть</button></div>`
+    + `<div class="search" style="margin-top:12px"><input data-input="picker" placeholder="Название, город, адрес"></div>`
+    + `<div class="group" id="pickerList" style="margin-bottom:16px">${rows('')}</div>`);
+  sheetCtx.onInput=(v)=>{ const el=document.getElementById('pickerList'); if(el) el.innerHTML=rows(v); };
+}
+
+function openDayPicker(storeId){
+  const today=todayVienna();
+  const visible=sortedPlans().filter(x=>x.day>=weekStart(today));
+  openSheet(()=>`<div class="sheet-h"><span></span><span>Добавить в день</span>`
+    + `<button class="blue-btn" data-act="close-sheet" style="font-weight:400">Закрыть</button></div>`
+    + `<div class="group" style="margin:12px 16px 16px">${visible.map(pl=>
+        `<button class="row-link" data-act="add-store" data-plan="${pl.id}" data-store="${storeId}">${esc(dayTitle(pl.day))}</button>`
+      ).join('')}</div>`);
+}
+
+/* ==================================================================
+   EVENTS
+   ================================================================== */
+function onModelChange(el, live){
+  const path=el.dataset.model;
+  if(el.value===undefined) return;
+  let v;
+  switch(el.dataset.kind){
+    case 'time': if(el.value==='') return; v=parseClock(el.value); break;
+    case 'bool': v=el.checked; break;
+    case 'num':  v=Number(el.value)||0; break;
+    default:     v=el.value;
+  }
+  if(path==='plan.day'){
+    if(!live) changeDay(v);
+    return;
+  }
+  if(path==='plan.anchorMinutes'){
+    const p=currentPlan(); if(!p) return;
+    p.anchorMinutes=v; p.isCustom=true;
+    applyPlan(p,false);
+  } else {
+    const {obj,key}=rootObj(path);
+    if(obj) obj[key]=v;
+  }
+  persist();
+  if(sheetCtx.onModel) sheetCtx.onModel();
+  if(!live){
+    if('sheet' in el.dataset) renderSheet();
+    else if('render' in el.dataset) render();
+  }
+}
+
+function rootObj(path){
+  const i=path.indexOf('.');
+  const root=path.slice(0,i), key=path.slice(i+1);
+  const obj = root==='profile' ? state.profile
+    : root==='draft' ? draft
+    : root==='plan' ? currentPlan()
+    : null;
+  return {obj, key};
+}
+function getPath(path){ const {obj,key}=rootObj(path); return obj ? obj[key] : undefined; }
+function setPath(path,v){ const {obj,key}=rootObj(path); if(obj) obj[key]=v; }
+
+function changeDay(newDay){
+  const p=currentPlan();
+  if(!p || !newDay || newDay===p.day) return;
+  if(state.plans.some(x=>x!==p && x.day===newDay)){
+    showAlert('Эта дата занята','На этот день график уже есть. Выберите другую дату.');
+    render();
+    return;
+  }
+  p.day=newDay; p.isCustom=true;
+  persist();
+  render();
+}
+
+function moveStop(id, dir){
+  const p=currentPlan(); if(!p) return;
+  const ord=orderedStops(p);
+  const i=ord.findIndex(s=>s.id===id), j=i+dir;
+  if(i<0 || j<0 || j>=ord.length) return;
+  [ord[i],ord[j]]=[ord[j],ord[i]];
+  ord.forEach((s,k)=>{ s.position=k; });
+  p.isCustom=true;
+  applyPlan(p,false);
+  persist(); render();
+}
+
+function handleInput(el){
+  if(el.dataset.input==='store-search'){
+    ui.storeSearch=el.value;
+    const list=document.getElementById('storeList');
+    if(list) list.innerHTML=storeListHTML();
+  } else if(el.dataset.input==='import'){
+    importText=el.value;
+    const b=document.getElementById('importBtn');
+    if(b) b.disabled = !el.value.trim();
+  } else if(sheetCtx.onInput){
+    sheetCtx.onInput(el.value);
+  }
+}
+
+const ACTS = {
+  tab(el){ ui.tab=el.dataset.tab; ui.dayId=null; render(); window.scrollTo(0,0); },
+  back(){ ui.dayId=null; render(); window.scrollTo(0,0); },
+  'open-day'(el){ ui.dayId=el.dataset.id; ui.refining=false; render(); window.scrollTo(0,0); },
+  'close-sheet'(){ closeSheet(); },
+  'alert-ok'(){
+    const f=alertCtx.onOk; alertCtx.onOk=null;
+    $('#alert').innerHTML='';
+    if(f) f();
+  },
+
+  /* schedule */
+  'rebuild-menu'(){
+    openSheet(()=>menuHTML('Составить график',
+      'Свободные дни соберутся заново. Дни, которые вы уже правили, можно оставить или заменить.',
+      [{label:'Обновить свободные дни', act:'rebuild', attrs:'data-replace="0"'},
+       {label:'Пересобрать всё', act:'rebuild', attrs:'data-replace="1"', red:true}]));
+  },
+  rebuild(el){ closeSheet(); rebuildSchedule(el.dataset.replace==='1'); render(); },
+  'rebuild-soft'(){ rebuildSchedule(false); render(); },
+  'pick-day'(el){ openDayPicker(el.dataset.store); },
+  'add-store'(el){
+    const plan=planById(el.dataset.plan);
+    if(plan) addStopToPlan(plan, el.dataset.store);
+    closeSheet(); render();
+  },
+
+  /* day detail */
+  'day-menu'(){
+    const p=currentPlan(); if(!p) return;
+    openSheet(()=>menuHTML('', '', [
+      {label:'Добавить магазин', act:'day-add'},
+      {label:'Подобрать порядок', act:'day-reorder'},
+      {label:'Пересчитать время', act:'day-recalc'},
+      {label:'Уточнить время в пути', act:'refine-road'}
+    ]));
+  },
+  'day-add'(){ const p=currentPlan(); if(p) openStorePicker(p); },
+  'day-reorder'(){
+    const p=currentPlan(); if(!p) return;
+    p.isCustom=true; applyPlan(p,true); persist(); closeSheet(); render();
+  },
+  'day-recalc'(){
+    const p=currentPlan(); if(!p) return;
+    p.isCustom=true; applyPlan(p,false); persist(); closeSheet(); render();
+  },
+  async 'refine-road'(){
+    const p=currentPlan(); if(!p) return;
+    closeSheet();
+    ui.refining=true; render();
+    const msg=await refineRoad(p);
+    ui.refining=false;
+    persist(); render();
+    showAlert('День', msg || 'Время в пути обновлено по маршруту автомобиля.');
+  },
+  'stop-up'(el){ moveStop(el.dataset.id,-1); },
+  'stop-down'(el){ moveStop(el.dataset.id,1); },
+  'stop-done'(el){
+    const p=currentPlan(); if(!p) return;
+    const s=p.stops.find(x=>x.id===el.dataset.id);
+    if(s){ toggleDone(p,s); render(); }
+  },
+  'stop-remove'(el){
+    const p=currentPlan(); if(!p) return;
+    p.stops=p.stops.filter(x=>x.id!==el.dataset.id);
+    reindex(p);
+    p.isCustom=true;
+    applyPlan(p,false);
+    persist(); render();
+  },
+  'stop-minutes'(el){
+    const p=currentPlan(); if(!p) return;
+    const s=p.stops.find(x=>x.id===el.dataset.id); if(!s) return;
+    const step=Number(el.dataset.step)*Number(el.dataset.delta);
+    s.plannedMinutes=clamp(s.plannedMinutes+step, Number(el.dataset.min), Number(el.dataset.max));
+    p.isCustom=true;
+    applyPlan(p,false);
+    persist(); render();
+  },
+
+  /* generic steppers (settings and editor) */
+  step(el){
+    const model=el.dataset.model;
+    const next=clamp(Number(getPath(model))+Number(el.dataset.delta)*Number(el.dataset.step),
+                     Number(el.dataset.min), Number(el.dataset.max));
+    setPath(model, next);
+    persist();
+    if('sheet' in el.dataset) renderSheet(); else render();
+    if(sheetCtx.onModel) sheetCtx.onModel();
+  },
+
+  /* settings */
+  async 'find-home'(){
+    ui.homeBusy=true; render();
+    const p=state.profile;
+    const c=await geocode(p.homeStreet, p.homePostalCode, p.homeCity);
+    if(c){ p.homeLatitude=c.lat; p.homeLongitude=c.lng; }
+    ui.homeBusy=false;
+    persist(); render();
+    showAlert('Дом', c
+      ? `Дом найден: ${homeLine(p)}.`
+      : 'Адрес не нашёлся. Проверьте улицу и индекс. Пока используется центр 22-го района.');
+  },
+
+  /* stores */
+  'store-filter'(el){ ui.storeFilter=el.dataset.filter; render(); },
+  'store-menu'(){
+    openSheet(()=>menuHTML('', '', [
+      {label:'Добавить магазин', act:'edit-store'},
+      {label:'Вставить список', act:'import-open'},
+      {label:'Экспорт', act:'export-csv'},
+      {label:'Найти адреса на карте', act:'geocode-missing'}
+    ]));
+  },
+  'edit-store'(el){ openStoreEditor(el.dataset.id || null); },
+  'import-open'(){ openImport(); },
+  'import-run'(){ importRun(); },
+  'export-csv'(){ exportCSV(); },
+  'geocode-missing'(){ geocodeMissing(); },
+  'save-store'(){ saveStore(); },
+  'ed-weekday'(el){
+    const n=Number(el.dataset.day);
+    const i=draft.weekdays.indexOf(n);
+    if(i>=0) draft.weekdays.splice(i,1); else draft.weekdays.push(n);
+    renderSheet();
+  },
+  'delete-store'(el){
+    if(!confirm('Удалить магазин? Его визиты тоже уберутся из графика.')) return;
+    deleteStore(el.dataset.id);
+    persist();
+    closeSheet(); render();
+  }
+};
+
+document.addEventListener('click', e=>{
+  const el = e.target.closest && e.target.closest('[data-act]');
+  if(!el || el.disabled) return;
+  const fn = ACTS[el.dataset.act];
+  if(fn) fn(el, e);
+});
+document.addEventListener('input', e=>{
+  const el=e.target;
+  if(!el.dataset) return;
+  if(el.dataset.model && 'live' in el.dataset) onModelChange(el, true);
+  else if(el.dataset.input) handleInput(el);
+});
+document.addEventListener('change', e=>{
+  const el=e.target;
+  if(!el.dataset) return;
+  if(el.dataset.model && !('live' in el.dataset)) onModelChange(el, false);
+});
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) render(); });
+
+render();
+renderSheet();
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{ navigator.serviceWorker.register('./sw.js').catch(()=>{}); });
+}
+</script>
+</body>
+</html>
