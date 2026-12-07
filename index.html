@@ -1188,6 +1188,8 @@ function stopHTML(s, plan, i, n, stMap){
     + `<button data-act="stop-up" data-id="${s.id}" ${i===0?'disabled':''}>Выше</button>`
     + `<button data-act="stop-down" data-id="${s.id}" ${i===n-1?'disabled':''}>Ниже</button>`
     + `<span style="flex:1"></span>`
+    + `<button data-act="stop-replace" data-plan="${plan.id}" data-id="${s.id}">Заменить</button>`
+    + `<button data-act="stop-move" data-plan="${plan.id}" data-id="${s.id}">Перенести</button>`
     + `<button data-act="res-open" data-plan="${plan.id}" data-id="${s.id}" style="font-weight:600">Результат</button>`
     + `<button class="red" data-act="stop-remove" data-id="${s.id}">Убрать</button></div>`
     + `<div class="row" style="padding:10px 0 0;min-height:0;border:0"><span class="cap">Визит ${s.plannedMinutes} мин</span>`
@@ -1621,22 +1623,82 @@ function exportCSV(){
   setTimeout(()=>URL.revokeObjectURL(url), 4000);
 }
 
-function openStorePicker(plan){
+function openStorePicker(plan, opts={}){
+  const act=opts.act||'add-store', title=opts.title||'Добавить', stopId=opts.stopId||'';
   const rows=(q)=>{
     const used=new Set(plan.stops.map(s=>s.storeId));
     const qq=(q||'').trim().toLowerCase();
     const list=state.stores.filter(s=>s.isActive && !used.has(s.id) &&
       (!qq || [s.legalName,s.shopName,s.city,s.street].join(' ').toLowerCase().includes(qq)));
     if(!list.length) return `<div class="row"><span class="sub">Нет подходящих магазинов</span></div>`;
-    return list.map(s=>`<button class="row-link" data-act="add-store" data-plan="${plan.id}" data-store="${s.id}">`
+    return list.map(s=>`<button class="row-link" data-act="${act}" data-plan="${plan.id}" data-stop="${stopId}" data-store="${s.id}">`
       + `<div>${esc(storeName(s))}</div><div class="cap">${esc(addressLine(s))}</div></button>`).join('');
   };
-  openSheet(()=>`<div class="sheet-h"><span></span><span>Добавить</span>`
+  openSheet(()=>`<div class="sheet-h"><span></span><span>${esc(title)}</span>`
     + `<button class="blue-btn" data-act="close-sheet" style="font-weight:400">Закрыть</button></div>`
     + `<div class="search" style="margin-top:12px"><input data-input="picker" placeholder="Название, город, адрес"></div>`
     + `<div class="group" id="pickerList" style="margin-bottom:16px">${rows('')}</div>`);
   sheetCtx.onInput=(v)=>{ const el=document.getElementById('pickerList'); if(el) el.innerHTML=rows(v); };
 }
+
+/* ---- Replace / move a planned stop (only without a result) ---- */
+const moveDraft = {date:''};
+const moveCtx = {planId:null, stopId:null};
+
+function openMoveSheet(planId, stopId){
+  moveCtx.planId=planId; moveCtx.stopId=stopId;
+  moveDraft.date='';
+  openSheet(moveHTML);
+}
+function moveHTML(){
+  const plan=planById(moveCtx.planId);
+  if(!plan) return '';
+  const today=todayVienna();
+  const off=offDays();
+  const days=sortedPlans().filter(p=>p.id!==plan.id && p.day>=today && !off.has(p.day));
+  return `<div class="sheet-h"><button class="blue-btn" data-act="close-sheet" style="font-weight:400">Отмена</button>`
+    + `<span>Перенести визит</span><span></span></div>`
+    + `${days.length ? `<div class="section-h">В существующий день</div><div class="group" style="margin:0 16px">`
+      + days.map(p=>`<button class="row-link" data-act="move-to" data-day="${p.day}">${esc(dayTitle(p.day))}`
+        + ` <span class="cap">· ${p.stops.length} ${storesWord(p.stops.length)}</span></button>`).join('') + `</div>` : ''}`
+    + `<div class="section-h">Или на другую дату</div>`
+    + `<div class="group" style="margin:0 16px">`
+    + `<div class="field"><label>Дата</label><input type="date" data-model="move.date" data-kind="date" value="${moveDraft.date}"></div>`
+    + `<button class="row-link blue-btn" style="text-align:center" data-act="move-to">Перенести на эту дату</button></div>`;
+}
+function moveStopTo(day){
+  const plan=planById(moveCtx.planId);
+  const stop=plan && plan.stops.find(s=>s.id===moveCtx.stopId);
+  if(!plan || !stop) return closeSheet();
+  if(stop.status){ closeSheet(); showAlert('Перенос','Сначала сбросьте результат визита, потом переносите.'); return; }
+  if(!day){ showAlert('Перенос','Выберите дату.'); return; }
+  if(day===plan.day){ showAlert('Перенос','Выберите другой день.'); return; }
+  if(day<todayVienna()){ showAlert('Перенос','Нельзя перенести визит в прошедший день.'); return; }
+  if(offDays().has(day)){ showAlert('Перенос','На этот день стоит пропуск (праздник или отпуск).'); return; }
+
+  const minutes=stop.plannedMinutes;
+  plan.stops=plan.stops.filter(x=>x.id!==stop.id);
+  reindex(plan);
+  plan.isCustom=true;
+  if(plan.stops.length) applyPlan(plan,false);
+  else state.plans=state.plans.filter(x=>x.id!==plan.id);
+
+  let target=state.plans.find(p=>p.day===day);
+  if(!target){
+    target={id:newId(), day, kind:'city', isCustom:true, note:'', leaveHome:null, arriveHome:null,
+      anchorMinutes:null, overflowMinutes:0, stops:[]};
+    state.plans.push(target);
+  }
+  addStopToPlan(target, stop.storeId);
+  const moved=target.stops.find(x=>x.storeId===stop.storeId);
+  if(moved){ moved.plannedMinutes=minutes; applyPlan(target,false); }
+  target.isCustom=true;
+  persist();
+  closeSheet();
+  ui.dayId=null;
+  render();
+}
+
 function openDayPicker(storeId){
   const today=todayVienna();
   const visible=sortedPlans().filter(x=>x.day>=weekStart(today));
@@ -1657,6 +1719,7 @@ function rootObj(path){
     : root==='draft' ? draft
     : root==='res' ? resDraft
     : root==='off' ? offDraft
+    : root==='move' ? moveDraft
     : root==='plan' ? currentPlan()
     : null;
   return {obj, key};
@@ -1902,6 +1965,24 @@ const ACTS = {
     recomputeLast(st);
     persist(); renderSheet(); render();
   },
+  'stop-replace'(el){
+    const p=planById(el.dataset.plan); const s=p && p.stops.find(x=>x.id===el.dataset.id);
+    if(!p || !s) return;
+    if(s.status){ showAlert('Замена','Сначала сбросьте результат визита, потом меняйте магазин.'); return; }
+    openStorePicker(p, {act:'stop-replace-pick', title:'Заменить', stopId:s.id});
+  },
+  'stop-replace-pick'(el){
+    const p=planById(el.dataset.plan); const s=p && p.stops.find(x=>x.id===el.dataset.stop);
+    const st=storeMap().get(el.dataset.store);
+    if(!p || !s || !st) return closeSheet();
+    s.storeId=st.id; s.plannedMinutes=st.visitMinutes;
+    s.status=null; s.amount=0; s.note='';
+    p.isCustom=true;
+    applyPlan(p,false);
+    persist(); closeSheet(); render();
+  },
+  'stop-move'(el){ openMoveSheet(el.dataset.plan, el.dataset.id); },
+  'move-to'(el){ moveStopTo(el.dataset.day || moveDraft.date); },
   'delete-store'(el){
     if(!confirm('Удалить магазин? Его визиты тоже уберутся из графика.')) return;
     deleteStore(el.dataset.id);
