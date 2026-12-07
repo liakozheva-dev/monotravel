@@ -5,7 +5,7 @@
    Запросы к внешним сервисам (геокодинг, маршруты) не кешируются:
    при их недоступности приложение использует оценку времени. */
 
-const VERSION = 'monolith-route-v1';
+const VERSION = 'monolith-route-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {

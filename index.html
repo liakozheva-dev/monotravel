@@ -22,25 +22,26 @@
 html,body{margin:0;min-height:100%;background:var(--bg);color:var(--label);
   font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
   -webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
-body{padding-top:env(safe-area-inset-top)}
 button,input,select,textarea{font:inherit;color:inherit}
 button{background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
 button:disabled{opacity:.4}
 a{color:var(--blue)}
 #content{padding-bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + 24px)}
 
-.header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;
-  gap:12px;padding:10px 16px 8px;background:rgba(0,0,0,.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
-.header h1{margin:0;font-size:34px;font-weight:700;letter-spacing:.2px}
+/* Единая шапка для всех вкладок: отступ сверху учитывает статус-бар */
+.header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:flex-end;
+  gap:12px;padding:calc(env(safe-area-inset-top) + 12px) 16px 8px;min-height:calc(env(safe-area-inset-top) + 64px);
+  background:rgba(0,0,0,.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.header h1{margin:0;font-size:34px;line-height:1.1;font-weight:700;letter-spacing:.2px}
 .header-small{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
-  padding:10px 16px;background:rgba(0,0,0,.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:.5px solid var(--sep)}
+  padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:rgba(0,0,0,.85);
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:.5px solid var(--sep)}
 .header-small .hs-title{font-weight:600;text-align:center;white-space:nowrap}
 .header-small > :last-child{justify-self:end}
 .blue-btn{color:var(--blue)}
 .bold{font-weight:600}
 .red{color:var(--red)}
 .green{color:var(--green)}
-.orange{color:var(--orange)}
 
 .section-h{padding:22px 32px 6px;font-size:13px;color:var(--sec)}
 .group{margin:0 16px;background:var(--card);border-radius:12px;overflow:hidden}
@@ -55,7 +56,7 @@ a{color:var(--blue)}
 .note{display:block;width:100%;min-height:72px;background:transparent;border:0;outline:none;resize:none;text-align:left;font-size:17px}
 .sub{color:var(--sec);font-size:15px}
 .cap{font-size:13px;color:var(--sec)}
-.foot{font-size:13px;color:var(--sec);padding:8px 32px 0}
+.foot{font-size:13px;color:var(--sec);padding:8px 32px 0;line-height:1.4}
 .mono{font-variant-numeric:tabular-nums;font-weight:600}
 
 input.switch{appearance:none;-webkit-appearance:none;width:51px;height:31px;border-radius:999px;background:#39393d;position:relative;flex:0 0 auto;margin:0;outline:none}
@@ -67,19 +68,24 @@ input.switch:checked::after{transform:translateX(20px)}
 .stepper button{width:44px;height:30px;font-size:22px;color:var(--blue)}
 .stepper button + button{border-left:.5px solid var(--sep)}
 
-.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 16px 10px;scrollbar-width:none}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 10px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:0 0 auto;padding:6px 14px;border-radius:999px;background:var(--card2);font-size:15px}
 .chip.on{background:var(--blue);color:#fff}
 .search{margin:4px 16px 8px}
 .search input{width:100%;background:var(--card2);border:0;border-radius:10px;padding:8px 12px;font-size:17px;outline:none}
+.seg{display:flex;background:var(--card2);border-radius:9px;padding:2px;margin:4px 16px 10px}
+.seg button{flex:1;padding:6px;border-radius:7px;font-size:15px;color:var(--label)}
+.seg button.on{background:#636366}
 
 .badge{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
 .badge.city{background:rgba(48,209,88,.18);color:var(--green)}
 .badge.tour{background:rgba(255,159,10,.18);color:var(--orange)}
+.badge.off{background:var(--card2);color:var(--sec)}
+.badge.order{background:rgba(48,209,88,.18);color:var(--green)}
+.badge.none{background:var(--card2);color:var(--sec)}
 
 .stop{padding:12px 16px;border-top:.5px solid var(--sep)}
-.stop.done{opacity:.55}
 .stop-actions{display:flex;gap:14px;font-size:15px;margin-top:10px;align-items:center;flex-wrap:wrap}
 .stop-actions button{color:var(--blue)}
 .stop-actions button.red{color:var(--red)}
@@ -136,31 +142,38 @@ input.switch:checked::after{transform:translateX(20px)}
 
 <script>
 /* ==================================================================
-   PURE LOGIC: dates, Vienna time, Russian plurals, models, planner.
-   Ported from Models.swift, Planner.swift. No DOM access here.
+   PURE LOGIC: dates, Vienna time, plurals, models, planner, CSV.
    ================================================================== */
 /* PURE-START */
 const TZ = 'Europe/Vienna';
 const DAY_MS = 864e5;
 const BIG = 2.5e17;
+const WALK_KMH = 4.8;     /* скорость пешком */
+const WALK_MAX = 10;      /* пешком, если дорога занимает не больше 10 минут */
 
 function dayNum(s){ const [y,m,d]=s.split('-').map(Number); return Date.UTC(y,m-1,d)/DAY_MS; }
 function dayStr(n){ return new Date(n*DAY_MS).toISOString().slice(0,10); }
 function addDays(s,k){ return dayStr(dayNum(s)+k); }
 function daysBetween(a,b){ return dayNum(b)-dayNum(a); }
 function weekdayOf(s){ return new Date(dayNum(s)*DAY_MS).getUTCDay(); }
-function mondayIndex(s){ return (weekdayOf(s)+6)%7+1; }           /* 1 = пн … 7 = вс */
+function mondayIndex(s){ return (weekdayOf(s)+6)%7+1; }
 function isWeekend(s){ const w=weekdayOf(s); return w===0||w===6; }
 function weekStart(s){ return addDays(s, -((weekdayOf(s)+6)%7)); }
 function norm(s){ return String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
 function todayVienna(){
   return new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 }
-const fmtDayFull = new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short',timeZone:TZ});
+const fmtDayFull  = new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short',timeZone:TZ});
 const fmtDayShort = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:TZ});
+const fmtMonth    = new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:TZ});
 function dateAt(s){ return new Date(dayNum(s)*DAY_MS + 12*3600e3); }
 function dayTitle(s){ return fmtDayFull.format(dateAt(s)); }
 function weekTitle(monday){ return `${fmtDayShort.format(dateAt(monday))} – ${fmtDayShort.format(dateAt(addDays(monday,4)))}`; }
+function monthTitle(ym){
+  const [y,m]=ym.split('-').map(Number);
+  const t=fmtMonth.format(new Date(Date.UTC(y,m-1,15,12)));
+  return t.charAt(0).toUpperCase()+t.slice(1);
+}
 
 function pad2(n){ return String(n).padStart(2,'0'); }
 function clock(m){ return `${pad2(Math.floor(m/60))}:${pad2(m%60)}`; }
@@ -174,8 +187,10 @@ function plural(n,one,few,many){
 }
 function daysWord(n){ return plural(n,'день','дня','дней'); }
 function storesWord(n){ return plural(n,'магазин','магазина','магазинов'); }
+function fmtMoney(n){ return Number(n||0).toLocaleString('ru-RU',{maximumFractionDigits:2}) + ' €'; }
+function parseMoney(v){ const n=parseFloat(String(v??'').replace(/\s/g,'').replace(',','.')); return isNaN(n)?0:n; }
 
-/* ---- Store helpers (Store model) ---- */
+/* ---- Store helpers ---- */
 function storeName(s){ const shop=(s.shopName||'').trim(); return shop||s.legalName; }
 function addressLine(s){
   const place=[s.postalCode,s.city].map(x=>(x||'').trim()).filter(Boolean).join(' ');
@@ -197,12 +212,19 @@ function dueLabel(s,today){
 }
 function isOverdue(s){ const t=todayVienna(); return daysBetween(t,nextDue(s,t))<0; }
 function telDigits(p){ return String(p||'').replace(/[^0-9+]/g,''); }
+/* lastVisit выводится из журнала визитов (перенесённые визиты не считаются) */
+function recomputeLast(st){
+  const ds=st.visits.filter(v=>v.status!=='moved').map(v=>v.date).sort();
+  st.lastVisit = ds.length ? ds[ds.length-1] : null;
+}
 
 /* ---- Plan helpers ---- */
 function orderedStops(plan){ return plan.stops.slice().sort((a,b)=>a.position-b.position); }
 function reindex(plan){ orderedStops(plan).forEach((s,i)=>{ s.position=i; }); }
 
-/* ---- Geometry & travel estimate (TravelEstimate) ---- */
+/* ---- Geometry and travel legs ----
+   Пешком, если дорога занимает не больше WALK_MAX минут; иначе оценка на машине.
+   Оценка без пробок, это не навигация. */
 function hasXY(p){ return !!p && p.lat!=null && p.lng!=null; }
 function dist(a,b){
   if(!hasXY(a)||!hasXY(b)) return BIG;
@@ -211,13 +233,13 @@ function dist(a,b){
   const h=Math.sin(dLat/2)**2 + Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;
   return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
 }
-/* Оценка без пробок: в Вене медленнее, на трассе быстрее. Это не навигация. */
-function estimateMinutes(a,b,urban){
+function legMinutes(a,b,urban){
   const km=dist(a,b)/1000;
-  if(km<0.25) return 5;
+  const walk=Math.max(1, Math.round(km/WALK_KMH*60));
+  if(walk<=WALK_MAX) return {m:walk, walk:true};
   const speed = urban ? 22 : (km>=30 ? 68 : 42);
   const buffer = urban ? 0 : 6;
-  return Math.max(8, Math.round(km/speed*60)+buffer);
+  return {m:Math.max(8, Math.round(km/speed*60)+buffer), walk:false};
 }
 function minIndex(arr,f){
   let best=-1, bv=Infinity;
@@ -230,9 +252,8 @@ function uniqueSkipped(list){
   for(const x of list) if(!seen.has(x.id)) seen.set(x.id,x);
   return [...seen.values()].sort((a,b)=>a.name.localeCompare(b.name,'ru'));
 }
-function emptyRoute(){ return {kind:'city', leaveHome:null, arriveHome:null, stops:[], overflow:0}; }
+function emptyRoute(){ return {kind:'city', leaveHome:null, arriveHome:null, stops:[], overflow:0, cost:0}; }
 
-/* A point for the planner built from a planned stop (PlanningPoint from VisitStop). */
 function pointFromStop(s, st, day){
   return {
     id:s.id,
@@ -336,6 +357,7 @@ class RoutePlanner {
     return 'В эти дни уже нет места с учётом дороги.';
   }
 
+  /* Главный проход: дни заполняются так, чтобы суммарное время в пути было минимальным. */
   make(stores, blockedDays, existingVisits, today){
     const workdays=this.workdays(today);
     const horizonDay=workdays[workdays.length-1]||today;
@@ -372,8 +394,9 @@ class RoutePlanner {
       planned.push({day, route:fitted.route, points:fitted.points});
     }
 
+    /* Добавляем оставшиеся точки в тот день, где прирост времени в пути минимален */
     for(const point of pool.slice().sort((a,b)=>this.earlier(a,b))){
-      let placed=false;
+      let best=null, bestInc=Infinity, bestIdx=-1;
       for(let i=0;i<planned.length;i++){
         const day=planned[i].day;
         if(!this.isEligible(point,day,workdays,today)) continue;
@@ -386,12 +409,17 @@ class RoutePlanner {
         }
         combined.push(point);
         const routed=this.layout(combined,null);
-        if(routed.overflow===0){
-          planned[i]={day, route:routed, points:this.reorder(combined,routed)};
-          placed=true; break;
+        if(routed.overflow>0) continue;
+        const inc=routed.cost - planned[i].route.cost;
+        if(inc<bestInc){
+          bestInc=inc; bestIdx=i;
+          best={day, route:routed, points:this.reorder(combined,routed)};
         }
       }
-      if(placed) pool=pool.filter(x=>x.id!==point.id);
+      if(best){
+        planned[bestIdx]=best;
+        pool=pool.filter(x=>x.id!==point.id);
+      }
     }
 
     for(const point of pool){
@@ -420,17 +448,26 @@ class RoutePlanner {
     return uniqueSkipped(skipped);
   }
 
+  /* Кластер дня: самый срочный магазин, затем жадно добавляем точки с наименьшим прибавлением времени. */
   pickCluster(eligible, day){
     const sorted=eligible.slice().sort((a,b)=>this.earlier(a,b));
     const wd=mondayIndex(day);
     const preferred=sorted.filter(p=>p.prefDays.includes(wd));
     const anchor=preferred[0]||sorted[0];
-    const clustered=sorted.filter(o=> o.isVienna===anchor.isVienna && (anchor.isVienna || dist(anchor,o)<=80000));
+    const cands=sorted.filter(o=>o.id!==anchor.id && o.isVienna===anchor.isVienna
+      && (anchor.isVienna || dist(anchor,o)<=80000));
     const picked=[anchor];
-    for(const item of clustered){
-      if(item.id===anchor.id) continue;
-      if(picked.length>=this.target) break;
-      picked.push(item);
+    while(picked.length<this.target && cands.length){
+      let bi=-1, bs=Infinity;
+      cands.forEach((c,i)=>{
+        const trial=this.layout(picked.concat([c]),null);
+        if(trial.overflow>0) return;
+        const overdue=Math.max(0, daysBetween(c.due, day));
+        const score=trial.cost + 30*overdue;
+        if(score<bs){ bs=score; bi=i; }
+      });
+      if(bi<0) break;
+      picked.push(cands.splice(bi,1)[0]);
     }
     return picked;
   }
@@ -479,31 +516,38 @@ class RoutePlanner {
 
   incomingTravels(ordered, kind){
     return ordered.map((p,i)=> i===0
-      ? (kind==='city' ? 0 : this.travelFromHome(p))
+      ? (kind==='city' ? {m:0,walk:false} : this.travelFromHome(p))
       : this.travel(ordered[i-1], p));
   }
 
-  time(ordered, travels, kind, anchor){
+  time(ordered, legs, kind, anchor){
     if(!ordered.length) return emptyRoute();
     const start = anchor ?? this.start;
-    let cursor=start;
+    let cursor=start, cost=0;
     const rows=[];
     ordered.forEach((p,i)=>{
-      const drive=travels[i] ?? 0;
-      if(kind==='tour' || i>0) cursor+=drive;
+      const leg=legs[i] || {m:0,walk:false};
+      if(kind==='tour' || i>0) cursor+=leg.m;
+      cost+=leg.m;
       const arrival=cursor;
       const minutes=Math.max(15, p.visitMinutes);
       cursor+=minutes;
-      rows.push({id:p.id, storeId:p.storeId, arrival, departure:cursor, travelMinutes:drive, visitMinutes:minutes});
+      rows.push({id:p.id, storeId:p.storeId, arrival, departure:cursor, travelMinutes:leg.m, walk:leg.walk, visitMinutes:minutes});
     });
-    const arriveHome = kind==='tour' ? cursor + this.travelToHome(ordered[ordered.length-1]) : null;
+    let arriveHome=null;
+    if(kind==='tour'){
+      const back=this.travelToHome(ordered[ordered.length-1]);
+      arriveHome=cursor+back.m;
+      cost+=back.m;
+    }
     const finish = arriveHome ?? cursor;
     return {
       kind,
       leaveHome: kind==='tour' ? start : null,
       arriveHome,
       stops: rows,
-      overflow: Math.max(0, finish - this.end)
+      overflow: Math.max(0, finish - this.end),
+      cost
     };
   }
 
@@ -529,7 +573,7 @@ class RoutePlanner {
       const pool=group.slice();
       while(pool.length){
         const origin=ordered[ordered.length-1];
-        const idx=minIndex(pool, p=>this.travel(origin,p));
+        const idx=minIndex(pool, p=>this.travel(origin,p).m);
         ordered.push(pool.splice(idx,1)[0]);
       }
     }
@@ -582,25 +626,25 @@ class RoutePlanner {
 
   tourTravel(route){
     if(!route.length) return 0;
-    let total=this.travelFromHome(route[0]);
-    for(let i=1;i<route.length;i++) total+=this.travel(route[i-1], route[i]);
-    total+=this.travelToHome(route[route.length-1]);
+    let total=this.travelFromHome(route[0]).m;
+    for(let i=1;i<route.length;i++) total+=this.travel(route[i-1], route[i]).m;
+    total+=this.travelToHome(route[route.length-1]).m;
     return total;
   }
 
   travelFromHome(p){
-    if(!hasXY(p)) return p.isVienna ? 20 : 75;
-    return estimateMinutes(this.home, p, p.isVienna);
+    if(!hasXY(p)) return {m:p.isVienna?20:75, walk:false};
+    return legMinutes(this.home, p, p.isVienna);
   }
   travelToHome(p){ return this.travelFromHome(p); }
 
   travel(a,b){
-    if(!hasXY(a) || !hasXY(b)) return (a.isVienna && b.isVienna) ? 20 : 60;
-    return estimateMinutes(a, b, a.isVienna && b.isVienna);
+    if(!hasXY(a) || !hasXY(b)) return {m:(a.isVienna && b.isVienna)?20:60, walk:false};
+    return legMinutes(a, b, a.isVienna && b.isVienna);
   }
 }
 
-/* ---- CSV import/export (StoreCSV) ---- */
+/* ---- CSV import/export ---- */
 function splitCSVLine(line, delim){
   const out=[]; let cur=''; let q=false;
   for(const ch of line){
@@ -680,9 +724,10 @@ function csvExport(stores){
 /* PURE-END */
 
 /* ==================================================================
-   APP STATE, PERSISTENCE (localStorage)
+   STATE AND PERSISTENCE (localStorage)
    ================================================================== */
-const KEY = 'monolith-route.v1';
+const KEY = 'monolith-route.v2';
+const OLD_KEY = 'monolith-route.v1';
 
 function defaultProfile(){
   return {
@@ -692,29 +737,12 @@ function defaultProfile(){
     targetVisits:8, defaultVisitMinutes:40, horizonWorkdays:10
   };
 }
-function loadState(){
-  try{
-    const raw=localStorage.getItem(KEY);
-    if(raw){
-      const d=JSON.parse(raw);
-      return {profile:{...defaultProfile(), ...(d.profile||{})}, stores:d.stores||[], plans:d.plans||[]};
-    }
-  }catch(e){}
-  return {profile:defaultProfile(), stores:[], plans:[]};
+function newId(){
+  return crypto.randomUUID ? crypto.randomUUID() : 'id'+Date.now().toString(36)+Math.random().toString(36).slice(2);
 }
-let state = loadState();
-
-function persist(){
-  try{
-    localStorage.setItem(KEY, JSON.stringify(state));
-  }catch(e){
-    showAlert('Данные','Не удалось сохранить данные на этом устройстве. Освободите место в Safari.');
-  }
-}
-
 function newStore(o={}){
   return {
-    id:(crypto.randomUUID ? crypto.randomUUID() : 'id'+Date.now().toString(36)+Math.random().toString(36).slice(2)),
+    id:newId(),
     legalName:o.legalName||'', shopName:o.shopName||'', street:o.street||'',
     postalCode:o.postalCode||'', city:o.city||'',
     latitude:null, longitude:null,
@@ -723,17 +751,42 @@ function newStore(o={}){
     preferredWeekdays:o.preferredWeekdays||[],
     timePreference:o.timePreference||'any',
     wishes:o.wishes||'', contactName:o.contactName||'', phone:o.phone||'',
-    lastVisit:o.lastVisit||null, isActive:true, createdAt:Date.now()
+    lastVisit:null, visits:[], isActive:true, createdAt:Date.now()
   };
 }
-function newId(){
-  return crypto.randomUUID ? crypto.randomUUID() : 'id'+Date.now().toString(36)+Math.random().toString(36).slice(2);
+function loadState(){
+  try{
+    const raw=localStorage.getItem(KEY);
+    if(raw){
+      const d=JSON.parse(raw);
+      return {profile:{...defaultProfile(), ...(d.profile||{})}, stores:d.stores||[], plans:d.plans||[], offs:d.offs||[]};
+    }
+    /* миграция с v1 */
+    const old=localStorage.getItem(OLD_KEY);
+    if(old){
+      const d=JSON.parse(old);
+      const stores=(d.stores||[]).map(s=>({visits:[], ...s}));
+      for(const s of stores) recomputeLast(s);
+      return {profile:{...defaultProfile(), ...(d.profile||{})}, stores, plans:d.plans||[], offs:[]};
+    }
+  }catch(e){}
+  return {profile:defaultProfile(), stores:[], plans:[], offs:[]};
+}
+let state = loadState();
+
+function persist(){
+  try{ localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch(e){ showAlert('Данные','Не удалось сохранить данные на этом устройстве. Освободите место в Safari.'); }
 }
 
-const ui = {tab:'schedule', dayId:null, storeSearch:'', storeFilter:'all', refining:false, homeBusy:false};
+const ui = {tab:'schedule', dayId:null, storeSearch:'', storeFilter:'all', refining:false, homeBusy:false,
+  statMode:'days', statMonth:todayVienna().slice(0,7)};
 const sheetCtx = {render:null, onInput:null, onModel:null};
 const alertCtx = {onOk:null};
 const draft = {};
+const resDraft = {mode:'order', amount:'', newDate:'', note:''};
+const resCtx = {planId:null, stopId:null};
+const offDraft = {from:'', to:'', title:''};
 let importText = '';
 
 function storeMap(){ return new Map(state.stores.map(s=>[s.id,s])); }
@@ -748,9 +801,23 @@ function homeLine(p){
   return [street, place].filter(Boolean).join(', ');
 }
 
+/* Выходные и отпуск: набор дат, которые не планируются */
+function offDays(){
+  const set=new Set();
+  for(const o of state.offs){
+    let d=o.from, g=0;
+    while(d<=o.to && g<800){ set.add(d); d=addDays(d,1); g++; }
+  }
+  return set;
+}
+function offTitleFor(day){
+  const o=state.offs.find(x=>day>=x.from && day<=x.to);
+  return o ? (o.title || 'Выходной') : '';
+}
+
 /* ==================================================================
-   NETWORK: geocoding (Nominatim/OSM) and driving time (OSRM)
-   Both are optional; the app works offline with estimates.
+   NETWORK: geocoding (Nominatim/OSM) and driving time (OSRM).
+   Оба сервиса необязательны: без сети работают оценки.
    ================================================================== */
 async function geocode(street, postal, city){
   const line=[street,postal,city].map(x=>(x||'').trim()).filter(Boolean).join(' ');
@@ -766,7 +833,6 @@ async function geocode(street, postal, city){
     return (isNaN(lat)||isNaN(lng)) ? null : {lat, lng};
   }catch(e){ return null; }
 }
-
 async function drivingMinutes(a,b){
   try{
     const url=`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=false`;
@@ -779,7 +845,7 @@ async function drivingMinutes(a,b){
 }
 
 /* ==================================================================
-   PLAN OPERATIONS (ScheduleMaker, RoadTime, apply)
+   PLAN OPERATIONS
    ================================================================== */
 function applyPlan(plan, reorder){
   const stMap=storeMap();
@@ -797,7 +863,7 @@ function applyPlan(plan, reorder){
   for(const s of stops){
     const t=byId.get(s.id);
     if(!t) continue;
-    s.arrival=t.arrival; s.departure=t.departure; s.travelMinutes=t.travelMinutes;
+    s.arrival=t.arrival; s.departure=t.departure; s.travelMinutes=t.travelMinutes; s.walk=t.walk;
     if(reorder){
       const idx=route.stops.findIndex(x=>x.id===s.id);
       if(idx>=0) s.position=idx;
@@ -809,7 +875,7 @@ function rebuildSchedule(replaceCustom){
   const today=todayVienna();
   state.plans=state.plans.filter(p=> !(p.day>=today && (replaceCustom || !p.isCustom)));
   const kept=state.plans.filter(p=>p.day>=today);
-  const blocked=new Set(kept.map(p=>p.day));
+  const blocked=new Set([...kept.map(p=>p.day), ...offDays()]);
   const existing=[];
   for(const p of kept) for(const s of p.stops) if(s.storeId) existing.push({storeId:s.storeId, day:p.day});
   const drafted=new RoutePlanner(state.profile).make(state.stores, blocked, existing, today);
@@ -820,7 +886,8 @@ function rebuildSchedule(replaceCustom){
       anchorMinutes:null, overflowMinutes:item.route.overflow,
       stops:item.route.stops.map((s,i)=>({
         id:newId(), storeId:s.storeId, position:i, arrival:s.arrival, departure:s.departure,
-        travelMinutes:s.travelMinutes, plannedMinutes:s.visitMinutes, done:false
+        travelMinutes:s.travelMinutes, walk:s.walk, plannedMinutes:s.visitMinutes,
+        status:null, amount:0, note:''
       }))
     });
   }
@@ -831,19 +898,50 @@ function addStopToPlan(plan, storeId){
   const st=storeMap().get(storeId);
   if(!st || plan.stops.some(s=>s.storeId===storeId)) return;
   const position = plan.stops.length ? Math.max(...plan.stops.map(s=>s.position))+1 : 0;
-  plan.stops.push({id:newId(), storeId, position, arrival:0, departure:0, travelMinutes:0,
-    plannedMinutes:st.visitMinutes, done:false});
+  plan.stops.push({id:newId(), storeId, position, arrival:0, departure:0, travelMinutes:0, walk:false,
+    plannedMinutes:st.visitMinutes, status:null, amount:0, note:''});
   plan.isCustom=true;
   applyPlan(plan,false);
-  persist();
 }
 
-function toggleDone(plan, stop){
-  stop.done=!stop.done;
-  plan.isCustom=true;
-  if(stop.done){
-    const st=storeMap().get(stop.storeId);
-    if(st) st.lastVisit = st.lastVisit ? (st.lastVisit>plan.day ? st.lastVisit : plan.day) : plan.day;
+/* Результат визита: заказ с суммой, без заказа, или перенос на другой день */
+function setStopResult(plan, stop, res){
+  const st=storeMap().get(stop.storeId);
+  if(st) st.visits=st.visits.filter(v=>v.stopId!==stop.id);
+
+  if(res.status==='moved'){
+    if(st){
+      st.visits.push({id:newId(), stopId:null, date:plan.day, status:'moved', amount:0, note:res.note||'', newDate:res.newDate});
+      recomputeLast(st);
+    }
+    plan.stops=plan.stops.filter(s=>s.id!==stop.id);
+    reindex(plan);
+    plan.isCustom=true;
+    applyPlan(plan,false);
+    let target=state.plans.find(p=>p.day===res.newDate);
+    if(!target){
+      target={id:newId(), day:res.newDate, kind:'city', isCustom:true, note:'', leaveHome:null, arriveHome:null,
+        anchorMinutes:null, overflowMinutes:0, stops:[]};
+      state.plans.push(target);
+    }
+    target.isCustom=true;
+    addStopToPlan(target, stop.storeId);
+    persist();
+    return;
+  }
+
+  if(res.status){
+    stop.status=res.status;
+    stop.amount = res.status==='order' ? parseMoney(res.amount) : 0;
+    stop.note = res.note||'';
+    if(st){
+      st.visits.push({id:newId(), stopId:stop.id, date:plan.day, status:res.status, amount:stop.amount, note:stop.note});
+      recomputeLast(st);
+    }
+    plan.isCustom=true;
+  } else {
+    stop.status=null; stop.amount=0; stop.note='';
+    if(st) recomputeLast(st);
   }
   persist();
 }
@@ -865,22 +963,19 @@ async function refineRoad(plan){
   if(pts.some(p=>!hasXY(p))) return 'У части магазинов нет адреса на карте.';
   const kind = pts.every(p=>p.isVienna) ? 'city' : 'tour';
   const home=homeCoord();
-  const travels=[];
+  const legs=[];
   for(let i=0;i<pts.length;i++){
     const dest=pts[i];
     let origin;
     if(i===0){
-      if(kind==='city'){ travels.push(0); continue; }
+      if(kind==='city'){ legs.push({m:0,walk:false}); continue; }
       origin=home;
     } else origin=pts[i-1];
     const minutes=await drivingMinutes(origin, dest);
-    if(minutes!=null) travels.push(minutes);
-    else {
-      const urban = i===0 ? dest.isVienna : (pts[i-1].isVienna && dest.isVienna);
-      travels.push(estimateMinutes(origin, dest, urban));
-    }
+    if(minutes!=null) legs.push({m:minutes, walk:false});
+    else legs.push(legMinutes(origin, dest, i===0 ? dest.isVienna : (pts[i-1].isVienna && dest.isVienna)));
   }
-  const route=new RoutePlanner(state.profile).time(pts, travels, kind, plan.anchorMinutes);
+  const route=new RoutePlanner(state.profile).time(pts, legs, kind, plan.anchorMinutes);
   plan.kind=route.kind;
   plan.leaveHome=route.leaveHome;
   plan.arriveHome=route.arriveHome;
@@ -889,7 +984,7 @@ async function refineRoad(plan){
   stops.forEach((s,i)=>{
     const t=route.stops[i];
     if(!t) return;
-    s.arrival=t.arrival; s.departure=t.departure; s.travelMinutes=t.travelMinutes; s.position=i;
+    s.arrival=t.arrival; s.departure=t.departure; s.travelMinutes=t.travelMinutes; s.walk=t.walk; s.position=i;
   });
   if(route.overflow>0) return `Время в пути обновлено. День длиннее рабочего окна на ${route.overflow} мин.`;
   return null;
@@ -904,7 +999,7 @@ function deleteStore(id){
 }
 
 /* ==================================================================
-   RENDERING HELPERS
+   RENDER HELPERS
    ================================================================== */
 function $(sel){ return document.querySelector(sel); }
 function esc(s){
@@ -932,7 +1027,6 @@ function menuHTML(title, msg, items){
       ).join('')}</div>`
     + `<div class="group" style="margin:8px 16px"><button class="row-link blue-btn bold" style="text-align:center" data-act="close-sheet">Отмена</button></div>`;
 }
-
 function openSheet(renderFn){
   sheetCtx.render=renderFn; sheetCtx.onInput=null; sheetCtx.onModel=null;
   renderSheet();
@@ -956,20 +1050,22 @@ function showAlert(title, message, onOk){
 function showBusy(text){ $('#busyText').textContent=text; $('#busy').hidden=false; }
 function hideBusy(){ $('#busy').hidden=true; }
 
-/* ---- Tabs ---- */
 const ICONS = {
   schedule:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   stores:'<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3"/></svg>',
+  stats:'<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
   settings:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>'
 };
 function tabsHTML(){
-  const tabs=[['schedule','График'],['stores','Магазины'],['settings','Настройки']];
+  const tabs=[['schedule','График'],['stores','Магазины'],['stats','Статистика'],['settings','Настройки']];
   return tabs.map(([id,label])=>
     `<button class="tab ${ui.tab===id?'on':''}" data-act="tab" data-tab="${id}">${ICONS[id]}<span>${label}</span></button>`
   ).join('');
 }
 
-/* ---- Schedule tab ---- */
+/* ==================================================================
+   SCHEDULE TAB
+   ================================================================== */
 function planRowHTML(pl){
   const ord=orderedStops(pl);
   const head=`${ord.length} ${storesWord(ord.length)}`;
@@ -979,10 +1075,13 @@ function planRowHTML(pl){
   } else if(ord.length){
     sum=`${head} · ${clock(ord[0].arrival)}–${clock(ord[ord.length-1].departure)}`;
   }
+  const done=ord.filter(s=>s.status).length;
+  const orders=ord.filter(s=>s.status==='order').reduce((a,s)=>a+(s.amount||0),0);
   return `<button class="row-link" data-act="open-day" data-id="${pl.id}">`
     + `<div class="row-between"><span class="bold" style="font-size:17px">${esc(dayTitle(pl.day))}</span>`
     + `<span class="badge ${pl.kind}">${pl.kind==='city'?'Вена':'Выезд'}</span></div>`
     + `<div class="sub">${esc(sum)}</div>`
+    + `${done ? `<div class="cap">Отмечено ${done} из ${ord.length}${orders?` · заказы ${fmtMoney(orders)}`:''}</div>` : ''}`
     + `${pl.isCustom?'<div class="cap">Есть ручные правки</div>':''}`
     + `${pl.overflowMinutes>0?`<div class="cap red">Длиннее окна на ${pl.overflowMinutes} мин</div>`:''}`
     + `</button>`;
@@ -992,21 +1091,34 @@ function scheduleHTML(){
   const today=todayVienna();
   const p=state.profile;
   const activeStores=state.stores.filter(s=>s.isActive);
-  const visible=sortedPlans().filter(x=>x.day>=weekStart(today));
+  const from=weekStart(today);
+  const plansVis=sortedPlans().filter(x=>x.day>=from);
+  const offVis=[...offDays()].filter(d=>d>=from && !isWeekend(d)).sort();
+
   let body='';
   if(!activeStores.length){
     body=empty('Сначала магазины','Добавьте базу тех, кто уже заказывает. График строится из неё.');
-  } else if(!visible.length){
+  } else if(!plansVis.length && !offVis.length){
     body=empty('Графика ещё нет',
       `Приложение разложит визиты по дням: в Вене с ${clock(p.startMinutes)} до ${clock(p.endMinutes)} у клиентов, за Веной — с выездом из дома и возвращением домой.`,
       `<button class="btn-primary" data-act="rebuild-soft">Составить график</button>`);
   } else {
-    const weeks=[...new Set(visible.map(x=>weekStart(x.day)))].sort();
+    const items=[
+      ...plansVis.map(pl=>({day:pl.day, html:planRowHTML(pl)})),
+      ...offVis.map(d=>({day:d, html:`<div class="row-link"><div class="row-between">`
+        + `<span class="bold" style="font-size:17px;color:var(--sec)">${esc(dayTitle(d))}</span>`
+        + `<span class="badge off">Пропуск</span></div>`
+        + `<div class="sub">${esc(offTitleFor(d))}</div></div>`}))
+    ].sort((a,b)=> a.day<b.day?-1:(a.day>b.day?1:0));
+    const weeks=[...new Set(items.map(i=>weekStart(i.day)))].sort();
     body=weeks.map(w=>
       `<div class="section-h">${esc(weekTitle(w))}</div>`
-      + `<div class="group">${visible.filter(x=>weekStart(x.day)===w).map(planRowHTML).join('')}</div>`
+      + `<div class="group">${items.filter(i=>weekStart(i.day)===w).map(i=>i.html).join('')}</div>`
     ).join('');
-    const unc=new RoutePlanner(p).uncovered(state.stores, state.plans, today);
+    if(!plansVis.length){
+      body+=`<div style="padding:16px;text-align:center"><button class="btn-primary" data-act="rebuild-soft">Составить график</button></div>`;
+    }
+    const unc=plansVis.length ? new RoutePlanner(p).uncovered(state.stores, state.plans, today) : [];
     if(unc.length){
       body+=`<div class="section-h">Не вошли в график</div><div class="group">`
         + unc.map(x=>`<button class="row-link" data-act="pick-day" data-store="${x.storeId}">`
@@ -1015,12 +1127,20 @@ function scheduleHTML(){
         + `</div>`;
     }
   }
+  const offList = state.offs.slice().sort((a,b)=> a.from<b.from?-1:1);
+  if(offList.length){
+    body+=`<div class="section-h">Выходные и отпуск</div><div class="group">`
+      + offList.map(o=>`<div class="row"><div><div class="bold">${esc(o.title||'Выходной')}</div>`
+        + `<div class="sub">${esc(dayTitle(o.from))}${o.to!==o.from?` – ${esc(dayTitle(o.to))}`:''}</div></div>`
+        + `<button class="red" data-act="off-del" data-id="${o.id}">Удалить</button></div>`).join('')
+      + `</div>`;
+  }
   return `<header class="header"><h1>График</h1>`
-    + `${activeStores.length?'<button class="blue-btn" style="font-size:17px" data-act="rebuild-menu">Составить</button>':''}</header>`
+    + `${activeStores.length?'<button class="blue-btn" style="font-size:17px" data-act="rebuild-menu">Ещё</button>':''}</header>`
     + body;
 }
 
-/* ---- Day detail (pushed screen) ---- */
+/* ---- Day detail ---- */
 function routeLink(plan){
   const stMap=storeMap();
   const pts=orderedStops(plan).map(s=>stMap.get(s.storeId))
@@ -1037,26 +1157,36 @@ function routeLink(plan){
   return url;
 }
 
+function resultBadge(s){
+  if(s.status==='order') return `<span class="badge order">Заказ · ${fmtMoney(s.amount)}</span>`;
+  if(s.status==='none') return `<span class="badge none">Без заказа</span>`;
+  return '';
+}
+
 function stopHTML(s, plan, i, n, stMap){
   const st=stMap.get(s.storeId);
   const tour=plan.kind==='tour';
   const name=st ? storeName(st) : 'Магазин удалён';
   let travelTxt='';
-  if(s.travelMinutes>0) travelTxt = (tour && i===0) ? `${s.travelMinutes} мин от дома` : `${s.travelMinutes} мин в пути`;
-  return `<div class="stop ${s.done?'done':''}">`
-    + `<div class="row-between"><span class="mono">${clock(s.arrival)}–${clock(s.departure)}</span>`
-    + `${s.done?'<span class="green">✓</span>':''}</div>`
+  if(s.travelMinutes>0){
+    const how = s.walk ? 'пешком' : '';
+    if(tour && i===0) travelTxt = `${how?how+' ':''}${s.travelMinutes} мин от дома`;
+    else travelTxt = `${how?how+' ':''}${s.travelMinutes} мин ${s.walk?'':'в пути'}`.trim();
+  }
+  return `<div class="stop">`
+    + `<div class="row-between"><span class="mono">${clock(s.arrival)}–${clock(s.departure)}</span>${resultBadge(s)}</div>`
     + `<div class="bold" style="font-size:17px;margin-top:2px">${esc(name)}</div>`
     + `${st && st.legalName!==name ? `<div class="sub">${esc(st.legalName)}</div>` : ''}`
     + `${st && addressLine(st) ? `<div class="sub">${esc(addressLine(st))}</div>` : ''}`
     + `${travelTxt ? `<div class="cap">${esc(travelTxt)}</div>` : ''}`
-    + `${st && st.wishes ? `<div style="font-size:15px;margin-top:4px;white-space:pre-line">${esc(st.wishes)}</div>` : ''}`
+    + `${st && st.wishes ? `<div style="font-size:15px;margin-top:4px;white-space:pre-line">Пожелания: ${esc(st.wishes)}</div>` : ''}`
+    + `${s.note ? `<div style="font-size:15px;margin-top:4px;white-space:pre-line;color:var(--sec)">Заметка: ${esc(s.note)}</div>` : ''}`
     + `${st && st.phone ? `<a href="tel:${esc(telDigits(st.phone))}" style="font-size:15px;display:inline-block;margin-top:4px">${esc(st.phone)}</a>` : ''}`
     + `<div class="stop-actions">`
     + `<button data-act="stop-up" data-id="${s.id}" ${i===0?'disabled':''}>Выше</button>`
     + `<button data-act="stop-down" data-id="${s.id}" ${i===n-1?'disabled':''}>Ниже</button>`
     + `<span style="flex:1"></span>`
-    + `<button data-act="stop-done" data-id="${s.id}">${s.done?'Сделан':'Отметить'}</button>`
+    + `<button data-act="res-open" data-plan="${plan.id}" data-id="${s.id}" style="font-weight:600">Результат</button>`
     + `<button class="red" data-act="stop-remove" data-id="${s.id}">Убрать</button></div>`
     + `<div class="row" style="padding:10px 0 0;min-height:0;border:0"><span class="cap">Визит ${s.plannedMinutes} мин</span>`
     + `${stepBtns('stop-minutes', `data-id="${s.id}"`, 15, 180, 5)}</div>`
@@ -1069,10 +1199,11 @@ function dayHTML(plan){
   const stops=orderedStops(plan);
   const tour=plan.kind==='tour';
   const link=routeLink(plan);
+  const sum=stops.filter(s=>s.status==='order').reduce((a,s)=>a+(s.amount||0),0);
   return `<header class="header-small"><button class="blue-btn" data-act="back">‹ График</button>`
     + `<span class="hs-title">${esc(dayTitle(plan.day))}</span>`
     + `<button class="blue-btn" data-act="day-menu" style="font-size:22px;line-height:1">⋯</button></header>`
-    + `${plan.overflowMinutes>0 ? `<div class="foot red" style="padding:14px 32px 0">День выходит за рабочее окно на ${plan.overflowMinutes} мин. Уберите точку или сократите визит.</div>` : ''}`
+    + `${plan.overflowMinutes>0 ? `<div class="foot red" style="padding-top:14px">День выходит за рабочее окно на ${plan.overflowMinutes} мин. Уберите точку или сократите визит.</div>` : ''}`
     + `${ui.refining ? `<div class="foot" style="padding-top:14px">Считаю дорогу…</div>` : ''}`
     + `<div class="group" style="margin-top:16px">`
     + `<div class="field"><label>Дата</label><input type="date" data-model="plan.day" data-kind="date" value="${plan.day}"></div>`
@@ -1081,7 +1212,7 @@ function dayHTML(plan){
     + `<div class="field" style="align-items:flex-start"><textarea class="note" rows="2" placeholder="Заметка на день" data-model="plan.note" data-live>${esc(plan.note||'')}</textarea></div>`
     + `${link ? `<a class="row-link blue-btn" href="${esc(link)}" target="_blank" rel="noopener">Открыть маршрут в Картах</a>` : ''}`
     + `</div>`
-    + `<div class="section-h">Точки</div>`
+    + `<div class="section-h">Точки${sum?` · заказы ${fmtMoney(sum)}`:''}</div>`
     + `<div class="group">`
     + `${tour && plan.leaveHome!=null ? `<div class="row"><span class="sub">Из дома в ${clock(plan.leaveHome)}</span></div>` : ''}`
     + `${stops.map((s,i)=>stopHTML(s,plan,i,stops.length,stMap)).join('')}`
@@ -1091,7 +1222,160 @@ function dayHTML(plan){
     + `<div style="height:12px"></div>`;
 }
 
-/* ---- Stores tab ---- */
+/* ---- Result sheet (заказ / без заказа / другая дата) ---- */
+function openResultSheet(planId, stopId){
+  const plan=planById(planId); if(!plan) return;
+  const stop=plan.stops.find(s=>s.id===stopId); if(!stop) return;
+  resCtx.planId=planId; resCtx.stopId=stopId;
+  Object.assign(resDraft, {
+    mode: stop.status || 'order',
+    amount: stop.status==='order' ? String(stop.amount) : '',
+    newDate: addDays(plan.day,1),
+    note: stop.note||''
+  });
+  openSheet(resultHTML);
+  sheetCtx.onModel=null;
+}
+function resultHTML(){
+  const plan=planById(resCtx.planId);
+  const stop=plan && plan.stops.find(s=>s.id===resCtx.stopId);
+  if(!stop) return '';
+  const st=storeMap().get(stop.storeId);
+  const modes=[['order','Заказ'],['none','Без заказа'],['moved','Другая дата']];
+  return `<div class="sheet-h"><button class="blue-btn" data-act="close-sheet" style="font-weight:400">Отмена</button>`
+    + `<span>${esc(st?storeName(st):'Визит')}</span>`
+    + `<button class="blue-btn" data-act="res-save">Готово</button></div>`
+    + `<div class="sub" style="text-align:center;padding:12px 16px 0">${esc(dayTitle(plan.day))} · ${clock(stop.arrival)}</div>`
+    + `<div class="seg" style="margin-top:12px">${modes.map(([id,label])=>
+        `<button class="${resDraft.mode===id?'on':''}" data-act="res-mode" data-mode="${id}">${label}</button>`).join('')}</div>`
+    + `<div class="group" style="margin:0 16px">`
+    + `${resDraft.mode==='order' ? field('Сумма, €','res.amount',resDraft.amount,{inputmode:'decimal'}) : ''}`
+    + `${resDraft.mode==='moved' ? `<div class="field"><label>Перенести на</label><input type="date" data-model="res.newDate" data-kind="date" value="${resDraft.newDate}"></div>` : ''}`
+    + `<div class="field" style="align-items:flex-start"><textarea class="note" rows="3" placeholder="${resDraft.mode==='moved'?'Почему перенесли':'Заметка по визиту'}" data-model="res.note" data-live>${esc(resDraft.note)}</textarea></div>`
+    + `</div>`
+    + `${st && st.wishes ? `<div class="foot" style="padding-top:12px">Пожелания клиента: ${esc(st.wishes)}</div>` : ''}`
+    + `${stop.status ? `<div class="group" style="margin:20px 16px 0"><button class="row-link red" style="text-align:center" data-act="res-reset">Сбросить результат</button></div>` : ''}`;
+}
+function saveResult(){
+  const plan=planById(resCtx.planId);
+  const stop=plan && plan.stops.find(s=>s.id===resCtx.stopId);
+  if(!stop) return closeSheet();
+  if(resDraft.mode==='moved'){
+    if(!resDraft.newDate){ showAlert('Перенос','Выберите новую дату.'); return; }
+    if(resDraft.newDate===plan.day){ showAlert('Перенос','Новая дата должна отличаться от текущей.'); return; }
+    if(state.offs.some(o=>resDraft.newDate>=o.from && resDraft.newDate<=o.to)){
+      showAlert('Перенос','На эту дату стоит пропуск (праздник или отпуск). Выберите другой день.'); return;
+    }
+  }
+  setStopResult(plan, stop, {status:resDraft.mode, amount:resDraft.amount, note:resDraft.note, newDate:resDraft.newDate});
+  closeSheet();
+  render();
+}
+
+/* ---- Off days (праздники, отпуск) ---- */
+function openOffSheet(from){
+  Object.assign(offDraft, {from: from||todayVienna(), to: from||todayVienna(), title:''});
+  openSheet(offHTML);
+}
+function offHTML(){
+  return `<div class="sheet-h"><button class="blue-btn" data-act="close-sheet" style="font-weight:400">Отмена</button>`
+    + `<span>Пропуск дней</span><button class="blue-btn" data-act="off-save">Готово</button></div>`
+    + `<div class="section-h">Период</div>`
+    + `<div class="group" style="margin:0 16px">`
+    + `<div class="field"><label>С</label><input type="date" data-model="off.from" data-kind="date" value="${offDraft.from}"></div>`
+    + `<div class="field"><label>По</label><input type="date" data-model="off.to" data-kind="date" value="${offDraft.to}"></div>`
+    + field('Что','off.title',offDraft.title,{placeholder:'Праздник, Отпуск'})
+    + `</div>`
+    + `<div class="foot" style="padding-top:12px">Визиты из этого периода переедут на другие дни при составлении графика. Уже отмеченные визиты сохраняются.</div>`;
+}
+function saveOff(){
+  const {from,to,title}=offDraft;
+  if(!from || !to || to<from){ showAlert('Пропуск дней','Проверьте даты: дата «По» не может быть раньше даты «С».'); return; }
+  const blockedByResult=state.plans.some(p=>p.day>=from && p.day<=to && p.stops.some(s=>s.status));
+  state.offs.push({id:newId(), from, to, title:title.trim()});
+  state.plans=state.plans.filter(p=>!(p.day>=from && p.day<=to && !p.stops.some(s=>s.status)));
+  rebuildSchedule(false);
+  closeSheet();
+  ui.dayId=null; ui.tab='schedule';
+  render();
+  if(blockedByResult) showAlert('Пропуск дней','В этом периоде есть уже отмеченные визиты. Они остались в графике.');
+}
+
+/* ==================================================================
+   STATISTICS TAB
+   ================================================================== */
+function allVisits(){
+  const out=[];
+  for(const s of state.stores){
+    for(const v of s.visits){
+      if(v.status==='order' || v.status==='none') out.push({...v, storeId:s.id, storeName:storeName(s)});
+    }
+  }
+  return out;
+}
+function statsFor(list){
+  const orders=list.filter(v=>v.status==='order');
+  const sum=orders.reduce((a,v)=>a+(v.amount||0),0);
+  return {visits:list.length, orders:orders.length, sum, avg: orders.length ? sum/orders.length : 0,
+    conv: list.length ? Math.round(orders.length/list.length*100) : 0};
+}
+function summaryHTML(title, s){
+  return `<div class="section-h">${esc(title)}</div><div class="group">`
+    + `<div class="row"><span>Сумма заказов</span><span class="bold">${fmtMoney(s.sum)}</span></div>`
+    + `<div class="row"><span>Заказов</span><span>${s.orders}</span></div>`
+    + `<div class="row"><span>Визитов</span><span>${s.visits}</span></div>`
+    + `<div class="row"><span>Заказали при визите</span><span>${s.conv}%</span></div>`
+    + `<div class="row"><span>Средний чек</span><span>${fmtMoney(s.avg)}</span></div>`
+    + `</div>`;
+}
+function statsHTML(){
+  const all=allVisits();
+  const seg=`<div class="seg" style="margin-top:16px"><button class="${ui.statMode==='days'?'on':''}" data-act="stat-mode" data-mode="days">По дням</button>`
+    + `<button class="${ui.statMode==='months'?'on':''}" data-act="stat-mode" data-mode="months">По месяцам</button></div>`;
+  const head=`<header class="header"><h1>Статистика</h1></header>`;
+  if(!all.length){
+    return head + seg + empty('Пока нет данных','Отмечайте результат визитов в графике: заказ с суммой или без заказа. Здесь появятся суммы по дням и месяцам.');
+  }
+  if(ui.statMode==='months'){
+    const months=[...new Set(all.map(v=>v.date.slice(0,7)))].sort().reverse();
+    return head + seg + summaryHTML('Всё время', statsFor(all))
+      + `<div class="section-h">По месяцам</div><div class="group">`
+      + months.map(m=>{
+          const s=statsFor(all.filter(v=>v.date.startsWith(m)));
+          return `<button class="row-link" data-act="stat-open-month" data-month="${m}">`
+            + `<div class="row-between"><span class="bold">${esc(monthTitle(m))}</span><span class="bold">${fmtMoney(s.sum)}</span></div>`
+            + `<div class="sub">${s.orders} заказов · ${s.visits} визитов</div></button>`;
+        }).join('')
+      + `</div>`;
+  }
+  const m=ui.statMonth;
+  const inMonth=all.filter(v=>v.date.startsWith(m));
+  const days=[...new Set(inMonth.map(v=>v.date))].sort().reverse();
+  const nav=`<div class="group" style="margin:0 16px"><div class="row">`
+    + `<button class="blue-btn" style="font-size:22px;padding:0 10px" data-act="stat-month" data-delta="-1">‹</button>`
+    + `<span class="bold">${esc(monthTitle(m))}</span>`
+    + `<button class="blue-btn" style="font-size:22px;padding:0 10px" data-act="stat-month" data-delta="1">›</button></div></div>`;
+  const perStore={};
+  for(const v of inMonth.filter(v=>v.status==='order')) perStore[v.storeId]=(perStore[v.storeId]||0)+v.amount;
+  const top=Object.entries(perStore).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const storesById=storeMap();
+  return head + seg + nav + summaryHTML('Сводка за месяц', statsFor(inMonth))
+    + (top.length ? `<div class="section-h">Топ магазинов</div><div class="group">${top.map(([id,sum])=>
+        `<div class="row"><span>${esc(storesById.get(id)?storeName(storesById.get(id)):'—')}</span><span class="bold">${fmtMoney(sum)}</span></div>`).join('')}</div>` : '')
+    + (days.length ? `<div class="section-h">По дням</div>` + days.map(d=>{
+        const list=inMonth.filter(v=>v.date===d);
+        const s=statsFor(list);
+        return `<div class="group" style="margin-bottom:12px"><div class="row" style="border:0;background:var(--card2)">`
+          + `<span class="bold">${esc(dayTitle(d))}</span><span class="bold">${fmtMoney(s.sum)}</span></div>`
+          + list.map(v=>`<div class="row"><div><div>${esc(v.storeName)}</div>${v.note?`<div class="cap">${esc(v.note)}</div>`:''}</div>`
+              + `${v.status==='order' ? `<span class="green">${fmtMoney(v.amount)}</span>` : `<span class="cap">без заказа</span>`}</div>`).join('')
+          + `</div>`;
+      }).join('') : `<div class="foot" style="padding-top:20px;text-align:center">В этом месяце визитов нет</div>`);
+}
+
+/* ==================================================================
+   STORES TAB
+   ================================================================== */
 const FILTERS=[['all','Все'],['due','Пора ехать'],['vienna','Вена'],['tour','За Веной']];
 
 function storeListHTML(){
@@ -1116,11 +1400,12 @@ function storeListHTML(){
     const due=dueLabel(s,today);
     const red=isOverdue(s) || due==='пора ехать';
     const shop=(s.shopName||'').trim();
+    const lastOrder=s.visits.filter(v=>v.status==='order').sort((a,b)=>a.date<b.date?1:-1)[0];
     return `<button class="row-link" data-act="edit-store" data-id="${s.id}">`
       + `<div class="bold" style="font-size:17px">${esc(storeName(s))}</div>`
       + `${shop?`<div class="sub">${esc(s.legalName)}</div>`:''}`
       + `<div class="sub">${esc(addressLine(s))}</div>`
-      + `<div class="row-between cap" style="margin-top:4px"><span>каждые ${s.orderEveryDays} ${daysWord(s.orderEveryDays)}</span>`
+      + `<div class="row-between cap" style="margin-top:4px"><span>каждые ${s.orderEveryDays} ${daysWord(s.orderEveryDays)}${lastOrder?` · заказ ${fmtMoney(lastOrder.amount)}`:''}</span>`
       + `<span class="${red?'red':''}">${esc(due)}</span></div></button>`;
   }).join('')}</div>`;
 }
@@ -1142,7 +1427,9 @@ function storesHTML(){
     + `<div id="storeList">${storeListHTML()}</div>`;
 }
 
-/* ---- Settings tab ---- */
+/* ==================================================================
+   SETTINGS TAB
+   ================================================================== */
 function settingsHTML(){
   const p=state.profile;
   return `<header class="header"><h1>Настройки</h1></header>`
@@ -1163,17 +1450,20 @@ function settingsHTML(){
     + `<div class="row"><span>График на ${p.horizonWorkdays} рабочих дней</span>${stepBtns('step', 'data-model="profile.horizonWorkdays"', 5, 20, 1)}</div>`
     + `</div>`
     + `<div class="section-h">Как строится день</div>`
-    + `<div class="foot" style="padding-top:6px;line-height:1.4">В Вене первый визит начинается в ${clock(p.startMinutes)}, последний заканчивается в ${clock(p.endMinutes)}. Утренняя дорога к первому клиенту и вечерняя дорога домой в это окно не входят, поэтому крайние точки дня ставятся ближе к дому.</div>`
-    + `<div class="foot" style="padding-top:10px;line-height:1.4">За Веной выезд из дома в ${clock(p.startMinutes)}, а дома нужно быть к ${clock(p.endMinutes)}. Если дорога длинная, магазинов в дне будет меньше восьми.</div>`
-    + `<div class="foot" style="padding-top:10px;line-height:1.4">После смены дома или часов откройте график и составьте его ещё раз.</div>`;
+    + `<div class="foot" style="padding-top:6px">В Вене первый визит начинается в ${clock(p.startMinutes)}, последний заканчивается в ${clock(p.endMinutes)}. Утренняя дорога к первому клиенту и вечерняя дорога домой в это окно не входят, поэтому крайние точки дня ставятся ближе к дому.</div>`
+    + `<div class="foot" style="padding-top:10px">За Веной выезд из дома в ${clock(p.startMinutes)}, а дома нужно быть к ${clock(p.endMinutes)}. Если дорога длинная, магазинов в дне будет меньше восьми.</div>`
+    + `<div class="foot" style="padding-top:10px">Пешком считается дорога до ${WALK_MAX} минут (примерно ${Math.round(WALK_KMH*WALK_MAX/60*1000)} м). Всё остальное считается на машине. После смены дома или часов откройте график и составьте его ещё раз.</div>`;
 }
 
-/* ---- Main render ---- */
+/* ==================================================================
+   MAIN RENDER
+   ================================================================== */
 function render(){
   const plan = ui.dayId ? currentPlan() : null;
   if(ui.dayId && !plan) ui.dayId=null;
   const html = plan ? dayHTML(plan)
     : ui.tab==='stores' ? storesHTML()
+    : ui.tab==='stats' ? statsHTML()
     : ui.tab==='settings' ? settingsHTML()
     : scheduleHTML();
   $('#content').innerHTML = html;
@@ -1181,18 +1471,19 @@ function render(){
 }
 
 /* ==================================================================
-   STORE EDITOR, IMPORT, MENUS
+   STORE EDITOR, IMPORT, EXPORT, MENUS
    ================================================================== */
 function openStoreEditor(id){
   const st = id ? state.stores.find(s=>s.id===id) : null;
   for(const k of Object.keys(draft)) delete draft[k];
+  const manual=st ? st.visits.find(v=>v.status==='manual') : null;
   if(st){
     Object.assign(draft, {
       id:st.id, legalName:st.legalName, shopName:st.shopName, street:st.street,
       postalCode:st.postalCode, city:st.city, interval:st.orderEveryDays, minutes:st.visitMinutes,
       weekdays:[...st.preferredWeekdays], timePreference:st.timePreference, wishes:st.wishes,
       contact:st.contactName, phone:st.phone,
-      knowsLastVisit:!!st.lastVisit, lastVisit:st.lastVisit || todayVienna()
+      knowsLastVisit:!!manual, lastVisit: manual ? manual.date : todayVienna()
     });
   } else {
     Object.assign(draft, {
@@ -1204,16 +1495,17 @@ function openStoreEditor(id){
   openSheet(editorHTML);
   sheetCtx.onModel = updateSaveState;
 }
-
 function draftValid(){ return draft.legalName.trim() && draft.city.trim(); }
 function updateSaveState(){
   const b=document.getElementById('saveBtn');
   if(b) b.disabled = !draftValid() || b.dataset.busy==='1';
 }
-
 function editorHTML(){
   const d=draft;
   const wdNames=['пн','вт','ср','чт','пт'];
+  const st=d.id ? state.stores.find(s=>s.id===d.id) : null;
+  const visits=st ? st.visits.filter(v=>v.status!=='manual').sort((a,b)=>a.date<b.date?1:-1) : [];
+  const statusTxt={order:'Заказ', none:'Без заказа', moved:'Перенесён'};
   return `<div class="sheet-h"><button class="blue-btn" data-act="close-sheet" style="font-weight:400">Закрыть</button>`
     + `<span>${d.id?'Магазин':'Новый магазин'}</span>`
     + `<button id="saveBtn" class="blue-btn" data-act="save-store" ${draftValid()?'':'disabled'}>Сохранить</button></div>`
@@ -1233,7 +1525,7 @@ function editorHTML(){
     + `<input type="checkbox" class="switch" data-model="draft.knowsLastVisit" data-kind="bool" data-sheet="1" ${d.knowsLastVisit?'checked':''}></div>`
     + `${d.knowsLastVisit ? `<div class="field"><label>Последний визит</label><input type="date" data-model="draft.lastVisit" value="${d.lastVisit}"></div>` : ''}`
     + `</div>`
-    + `<div class="section-h">Пожелания</div>`
+    + `<div class="section-h">Пожелания клиента</div>`
     + `<div class="group">`
     + `<div class="row"><span>Дни</span><div class="wd">${[1,2,3,4,5].map(n=>
         `<button class="wd-btn ${d.weekdays.includes(n)?'on':''}" data-act="ed-weekday" data-day="${n}">${wdNames[n-1]}</button>`).join('')}</div></div>`
@@ -1241,16 +1533,22 @@ function editorHTML(){
     + `<option value="any" ${d.timePreference==='any'?'selected':''}>Не важно</option>`
     + `<option value="morning" ${d.timePreference==='morning'?'selected':''}>Утро</option>`
     + `<option value="afternoon" ${d.timePreference==='afternoon'?'selected':''}>После обеда</option></select></div>`
-    + `<div class="field" style="align-items:flex-start"><textarea class="note" rows="3" placeholder="Заметка: позвонить, подъезд, что берут" data-model="draft.wishes" data-live>${esc(d.wishes)}</textarea></div>`
+    + `<div class="field" style="align-items:flex-start"><textarea class="note" rows="3" placeholder="Что клиент просит, подъезд, что берёт" data-model="draft.wishes" data-live>${esc(d.wishes)}</textarea></div>`
     + `</div>`
     + `<div class="section-h">Связь</div>`
     + `<div class="group">`
     + field('Контакт','draft.contact',d.contact)
     + field('Телефон','draft.phone',d.phone,{type:'tel'})
     + `</div>`
-    + `${d.id ? `<div class="group" style="margin-top:24px"><button class="row-link red" style="text-align:center" data-act="delete-store" data-id="${d.id}">Удалить магазин</button></div>` : ''}`;
+    + (d.id ? `<div class="section-h">История визитов</div><div class="group">`
+      + (visits.length ? visits.map(v=>`<div class="row"><div><div class="bold">${esc(dayTitle(v.date))}</div>`
+          + `<div class="sub">${esc(statusTxt[v.status]||'')}${v.status==='order'?` · ${fmtMoney(v.amount)}`:''}${v.status==='moved'&&v.newDate?` → ${esc(dayTitle(v.newDate))}`:''}</div>`
+          + `${v.note?`<div class="cap">${esc(v.note)}</div>`:''}</div>`
+          + `<button class="red" data-act="visit-del" data-store="${d.id}" data-id="${v.id}">Удалить</button></div>`).join('')
+        : `<div class="row"><span class="sub">Визитов пока нет</span></div>`)
+      + `</div>` : '')
+    + (d.id ? `<div class="group" style="margin-top:24px"><button class="row-link red" style="text-align:center" data-act="delete-store" data-id="${d.id}">Удалить магазин</button></div>` : '');
 }
-
 async function saveStore(){
   if(!draftValid()) return;
   const d=draft;
@@ -1261,20 +1559,20 @@ async function saveStore(){
     postalCode:d.postalCode.trim(), city:d.city.trim(),
     orderEveryDays:Math.max(1,d.interval), visitMinutes:Math.max(15,d.minutes),
     preferredWeekdays:[...d.weekdays].sort(), timePreference:d.timePreference,
-    wishes:d.wishes.trim(), contactName:d.contact.trim(), phone:d.phone.trim(),
-    lastVisit: d.knowsLastVisit ? d.lastVisit : null
+    wishes:d.wishes.trim(), contactName:d.contact.trim(), phone:d.phone.trim()
   });
+  target.visits=target.visits.filter(v=>v.status!=='manual');
+  if(d.knowsLastVisit && d.lastVisit) target.visits.push({id:newId(), stopId:null, date:d.lastVisit, status:'manual', amount:0, note:''});
+  recomputeLast(target);
+
   const btn=document.getElementById('saveBtn');
   if(btn){ btn.dataset.busy='1'; btn.disabled=true; btn.textContent='Сохраняю…'; }
   const c=await geocode(target.street, target.postalCode, target.city);
   if(c){ target.latitude=c.lat; target.longitude=c.lng; }
   persist();
   render();
-  if(c){
-    closeSheet();
-  } else {
-    showAlert('Адрес','Магазин сохранён, но точка на карте не нашлась. Проверьте улицу, индекс и город — без точки он не попадёт в график.', closeSheet);
-  }
+  if(c) closeSheet();
+  else showAlert('Адрес','Магазин сохранён, но точка на карте не нашлась. Проверьте улицу, индекс и город — без точки он не попадёт в график.', closeSheet);
 }
 
 function openImport(){
@@ -1285,7 +1583,6 @@ function openImport(){
     + `<div class="group" style="margin:12px 16px"><textarea data-input="import" class="note" rows="12" `
     + `style="padding:12px 16px;min-height:240px;font-size:15px" placeholder="Вставьте строки из таблицы"></textarea></div>`);
 }
-
 function importRun(){
   const rows=parseStoreList(importText, state.profile.defaultVisitMinutes);
   if(!rows.length){
@@ -1297,28 +1594,21 @@ function importRun(){
   render();
   showAlert('Импорт', `Добавил ${rows.length} ${storesWord(rows.length)}. Откройте меню магазинов и нажмите «Найти адреса на карте».`, ()=>closeSheet());
 }
-
 async function geocodeMissing(){
   closeSheet();
   const missing=state.stores.filter(s=>s.isActive && (s.latitude==null || s.longitude==null));
-  if(!missing.length){
-    showAlert('Адреса','У всех магазинов уже есть точка на карте.');
-    return;
-  }
+  if(!missing.length){ showAlert('Адреса','У всех магазинов уже есть точка на карте.'); return; }
   showBusy('Ищу адреса…');
   let found=0;
   for(const s of missing){
     const c=await geocode(s.street, s.postalCode, s.city);
     if(c){ s.latitude=c.lat; s.longitude=c.lng; found++; }
-    /* Nominatim: не более одного запроса в секунду */
-    await new Promise(r=>setTimeout(r,1100));
+    await new Promise(r=>setTimeout(r,1100));   /* Nominatim: не чаще одного запроса в секунду */
   }
   hideBusy();
-  persist();
-  render();
+  persist(); render();
   showAlert('Адреса', `Нашёл ${found} из ${missing.length}.`);
 }
-
 function exportCSV(){
   closeSheet();
   const blob=new Blob(['\uFEFF'+csvExport(state.stores)], {type:'text/csv;charset=utf-8'});
@@ -1333,8 +1623,8 @@ function openStorePicker(plan){
   const rows=(q)=>{
     const used=new Set(plan.stops.map(s=>s.storeId));
     const qq=(q||'').trim().toLowerCase();
-    const list=state.stores.filter(s=>s.isActive && !used.has(s.id) && (!qq ||
-      [s.legalName,s.shopName,s.city,s.street].join(' ').toLowerCase().includes(qq)));
+    const list=state.stores.filter(s=>s.isActive && !used.has(s.id) &&
+      (!qq || [s.legalName,s.shopName,s.city,s.street].join(' ').toLowerCase().includes(qq)));
     if(!list.length) return `<div class="row"><span class="sub">Нет подходящих магазинов</span></div>`;
     return list.map(s=>`<button class="row-link" data-act="add-store" data-plan="${plan.id}" data-store="${s.id}">`
       + `<div>${esc(storeName(s))}</div><div class="cap">${esc(addressLine(s))}</div></button>`).join('');
@@ -1345,7 +1635,6 @@ function openStorePicker(plan){
     + `<div class="group" id="pickerList" style="margin-bottom:16px">${rows('')}</div>`);
   sheetCtx.onInput=(v)=>{ const el=document.getElementById('pickerList'); if(el) el.innerHTML=rows(v); };
 }
-
 function openDayPicker(storeId){
   const today=todayVienna();
   const visible=sortedPlans().filter(x=>x.day>=weekStart(today));
@@ -1359,41 +1648,13 @@ function openDayPicker(storeId){
 /* ==================================================================
    EVENTS
    ================================================================== */
-function onModelChange(el, live){
-  const path=el.dataset.model;
-  if(el.value===undefined) return;
-  let v;
-  switch(el.dataset.kind){
-    case 'time': if(el.value==='') return; v=parseClock(el.value); break;
-    case 'bool': v=el.checked; break;
-    case 'num':  v=Number(el.value)||0; break;
-    default:     v=el.value;
-  }
-  if(path==='plan.day'){
-    if(!live) changeDay(v);
-    return;
-  }
-  if(path==='plan.anchorMinutes'){
-    const p=currentPlan(); if(!p) return;
-    p.anchorMinutes=v; p.isCustom=true;
-    applyPlan(p,false);
-  } else {
-    const {obj,key}=rootObj(path);
-    if(obj) obj[key]=v;
-  }
-  persist();
-  if(sheetCtx.onModel) sheetCtx.onModel();
-  if(!live){
-    if('sheet' in el.dataset) renderSheet();
-    else if('render' in el.dataset) render();
-  }
-}
-
 function rootObj(path){
   const i=path.indexOf('.');
   const root=path.slice(0,i), key=path.slice(i+1);
   const obj = root==='profile' ? state.profile
     : root==='draft' ? draft
+    : root==='res' ? resDraft
+    : root==='off' ? offDraft
     : root==='plan' ? currentPlan()
     : null;
   return {obj, key};
@@ -1401,17 +1662,43 @@ function rootObj(path){
 function getPath(path){ const {obj,key}=rootObj(path); return obj ? obj[key] : undefined; }
 function setPath(path,v){ const {obj,key}=rootObj(path); if(obj) obj[key]=v; }
 
+function onModelChange(el, live){
+  const path=el.dataset.model;
+  let v;
+  switch(el.dataset.kind){
+    case 'time': if(el.value==='') return; v=parseClock(el.value); break;
+    case 'bool': v=el.checked; break;
+    case 'num':  v=Number(el.value)||0; break;
+    default:     v=el.value;
+  }
+  if(path==='plan.day'){ if(!live) changeDay(v); return; }
+  if(path==='plan.anchorMinutes'){
+    const p=currentPlan(); if(!p) return;
+    p.anchorMinutes=v; p.isCustom=true;
+    applyPlan(p,false);
+  } else setPath(path,v);
+  if(path.startsWith('off.')) { /* черновик пропуска */ }
+  else persist();
+  if(sheetCtx.onModel) sheetCtx.onModel();
+  if(!live){
+    if('sheet' in el.dataset) renderSheet();
+    else if('render' in el.dataset) render();
+  }
+}
+
 function changeDay(newDay){
   const p=currentPlan();
   if(!p || !newDay || newDay===p.day) return;
   if(state.plans.some(x=>x!==p && x.day===newDay)){
     showAlert('Эта дата занята','На этот день график уже есть. Выберите другую дату.');
-    render();
-    return;
+    render(); return;
+  }
+  if(offDays().has(newDay)){
+    showAlert('Эта дата пропущена','На этот день стоит пропуск (праздник или отпуск).');
+    render(); return;
   }
   p.day=newDay; p.isCustom=true;
-  persist();
-  render();
+  persist(); render();
 }
 
 function moveStop(id, dir){
@@ -1453,17 +1740,23 @@ const ACTS = {
 
   /* schedule */
   'rebuild-menu'(){
-    openSheet(()=>menuHTML('Составить график',
-      'Свободные дни соберутся заново. Дни, которые вы уже правили, можно оставить или заменить.',
+    openSheet(()=>menuHTML('Ещё', '',
       [{label:'Обновить свободные дни', act:'rebuild', attrs:'data-replace="0"'},
-       {label:'Пересобрать всё', act:'rebuild', attrs:'data-replace="1"', red:true}]));
+       {label:'Пересобрать всё', act:'rebuild', attrs:'data-replace="1"', red:true},
+       {label:'Пропуск дней: праздник, отпуск', act:'off-open'}]));
   },
   rebuild(el){ closeSheet(); rebuildSchedule(el.dataset.replace==='1'); render(); },
   'rebuild-soft'(){ rebuildSchedule(false); render(); },
+  'off-open'(){ openOffSheet(null); },
+  'off-save'(){ saveOff(); },
+  'off-del'(el){
+    state.offs=state.offs.filter(o=>o.id!==el.dataset.id);
+    rebuildSchedule(false); render();
+  },
   'pick-day'(el){ openDayPicker(el.dataset.store); },
   'add-store'(el){
     const plan=planById(el.dataset.plan);
-    if(plan) addStopToPlan(plan, el.dataset.store);
+    if(plan){ addStopToPlan(plan, el.dataset.store); persist(); }
     closeSheet(); render();
   },
 
@@ -1474,7 +1767,8 @@ const ACTS = {
       {label:'Добавить магазин', act:'day-add'},
       {label:'Подобрать порядок', act:'day-reorder'},
       {label:'Пересчитать время', act:'day-recalc'},
-      {label:'Уточнить время в пути', act:'refine-road'}
+      {label:'Уточнить время в пути', act:'refine-road'},
+      {label:'Пропустить этот день', act:'day-off', red:true}
     ]));
   },
   'day-add'(){ const p=currentPlan(); if(p) openStorePicker(p); },
@@ -1485,6 +1779,20 @@ const ACTS = {
   'day-recalc'(){
     const p=currentPlan(); if(!p) return;
     p.isCustom=true; applyPlan(p,false); persist(); closeSheet(); render();
+  },
+  'day-off'(){
+    const p=currentPlan(); if(!p) return;
+    if(p.stops.some(s=>s.status)){
+      closeSheet();
+      showAlert('Пропуск дня','В этом дне уже есть отмеченные визиты. Сначала снимите отметки или перенесите визиты.');
+      return;
+    }
+    closeSheet();
+    state.offs.push({id:newId(), from:p.day, to:p.day, title:'Выходной'});
+    state.plans=state.plans.filter(x=>x.id!==p.id);
+    ui.dayId=null;
+    rebuildSchedule(false);
+    render();
   },
   async 'refine-road'(){
     const p=currentPlan(); if(!p) return;
@@ -1497,13 +1805,19 @@ const ACTS = {
   },
   'stop-up'(el){ moveStop(el.dataset.id,-1); },
   'stop-down'(el){ moveStop(el.dataset.id,1); },
-  'stop-done'(el){
-    const p=currentPlan(); if(!p) return;
-    const s=p.stops.find(x=>x.id===el.dataset.id);
-    if(s){ toggleDone(p,s); render(); }
+  'res-open'(el){ openResultSheet(el.dataset.plan, el.dataset.id); },
+  'res-mode'(el){ resDraft.mode=el.dataset.mode; renderSheet(); },
+  'res-save'(){ saveResult(); },
+  'res-reset'(){
+    const plan=planById(resCtx.planId);
+    const stop=plan && plan.stops.find(s=>s.id===resCtx.stopId);
+    if(plan && stop) setStopResult(plan, stop, {status:null});
+    closeSheet(); render();
   },
   'stop-remove'(el){
     const p=currentPlan(); if(!p) return;
+    const s=p.stops.find(x=>x.id===el.dataset.id);
+    if(s && s.status){ const st=storeMap().get(s.storeId); if(st){ st.visits=st.visits.filter(v=>v.stopId!==s.id); recomputeLast(st);} }
     p.stops=p.stops.filter(x=>x.id!==el.dataset.id);
     reindex(p);
     p.isCustom=true;
@@ -1544,6 +1858,15 @@ const ACTS = {
       : 'Адрес не нашёлся. Проверьте улицу и индекс. Пока используется центр 22-го района.');
   },
 
+  /* stats */
+  'stat-mode'(el){ ui.statMode=el.dataset.mode; render(); },
+  'stat-month'(el){
+    const [y,m]=ui.statMonth.split('-').map(Number);
+    ui.statMonth=new Date(Date.UTC(y,m-1+Number(el.dataset.delta),1)).toISOString().slice(0,7);
+    render();
+  },
+  'stat-open-month'(el){ ui.statMonth=el.dataset.month; ui.statMode='days'; render(); },
+
   /* stores */
   'store-filter'(el){ ui.storeFilter=el.dataset.filter; render(); },
   'store-menu'(){
@@ -1565,6 +1888,17 @@ const ACTS = {
     const i=draft.weekdays.indexOf(n);
     if(i>=0) draft.weekdays.splice(i,1); else draft.weekdays.push(n);
     renderSheet();
+  },
+  'visit-del'(el){
+    const st=state.stores.find(s=>s.id===el.dataset.store);
+    if(!st) return;
+    const v=st.visits.find(x=>x.id===el.dataset.id);
+    if(v && v.stopId){
+      for(const p of state.plans) for(const s of p.stops) if(s.id===v.stopId){ s.status=null; s.amount=0; s.note=''; }
+    }
+    st.visits=st.visits.filter(x=>x.id!==el.dataset.id);
+    recomputeLast(st);
+    persist(); renderSheet(); render();
   },
   'delete-store'(el){
     if(!confirm('Удалить магазин? Его визиты тоже уберутся из графика.')) return;
