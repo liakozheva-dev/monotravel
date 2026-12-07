@@ -76,6 +76,14 @@ input.switch:checked::after{transform:translateX(20px)}
 .chip.on{background:var(--blue);color:#fff}
 .search{margin:4px 16px 8px}
 .search input{width:100%;background:var(--card2);border:0;border-radius:10px;padding:8px 12px;font-size:17px;outline:none}
+.plus-btn{width:36px;height:36px;border-radius:50%;background:var(--card2);color:var(--blue);font-size:26px;line-height:1;display:flex;align-items:center;justify-content:center;margin-bottom:4px;flex:0 0 auto}
+.pop-catch{position:fixed;inset:0;z-index:25;background:transparent}
+.pop{position:fixed;right:14px;top:calc(env(safe-area-inset-top) + 66px);z-index:26;min-width:240px;
+  background:rgba(44,44,46,.97);border-radius:22px;overflow:hidden;box-shadow:0 12px 32px rgba(0,0,0,.55);
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);transform-origin:top right;animation:popIn .16s ease-out}
+.pop button{display:block;width:100%;text-align:left;padding:14px 20px;font-size:17px;border-top:.5px solid var(--sep);white-space:nowrap}
+.pop button:first-child{border-top:0}
+@keyframes popIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}
 .seg{display:flex;background:var(--card2);border-radius:9px;padding:2px;margin:4px 16px 10px}
 .seg button{flex:1;padding:6px;border-radius:7px;font-size:15px;color:var(--label)}
 .seg button.on{background:#636366}
@@ -825,7 +833,7 @@ function persist(){
   catch(e){ showAlert('Данные','Не удалось сохранить данные на этом устройстве. Освободите место в Safari.'); }
 }
 
-const ui = {tab:'schedule', dayId:null, storeSearch:'', storeFilter:'all', refining:false, homeBusy:false,
+const ui = {tab:'schedule', dayId:null, storeSearch:'', storeFilter:'all', refining:false, homeBusy:false, popover:null,
   adv:{postal:'', city:'', area:'all', due:'all', weekday:'all', time:'all', noCoords:false},
   statMode:'days', statMonth:todayVienna().slice(0,7)};
 const sheetCtx = {render:null, onInput:null, onModel:null, afterClose:null};
@@ -1512,9 +1520,15 @@ function advHTML(){
     + `</div>`
     + `<div class="foot" style="padding-top:12px">Фильтры действуют только на список магазинов, график не меняется.</div>`;
 }
+function popHTML(){
+  const items=[['Добавить магазин','edit-store'],['Вставить список','import-open'],['Экспорт','export-csv'],['Найти адреса на карте','geocode-missing']];
+  return `<div class="pop-catch" data-act="pop-close"></div>`
+    + `<div class="pop" role="menu">${items.map(([l,a])=>`<button data-act="pop-item" data-target="${a}">${esc(l)}</button>`).join('')}</div>`;
+}
 function storesHTML(){
-  const header=`<header class="header"><h1>Магазины</h1>`
-    + `<button class="blue-btn" data-act="store-menu" style="font-size:22px;line-height:1">⋯</button></header>`;
+  const popUI = ui.popover==='stores' ? popHTML() : '';
+  const header=popUI + `<header class="header"><h1>Магазины</h1>`
+    + `<button class="plus-btn" data-act="pop-toggle" data-pop="stores" aria-label="Добавить">+</button></header>`;
   if(!state.stores.length){
     return header + empty('Пока нет магазинов',
       'Добавьте тех, кто уже заказывает: юр. название, адрес и как часто нужен визит.',
@@ -2063,6 +2077,13 @@ const ACTS = {
 
   /* stores */
   'store-filter'(el){ ui.storeFilter=el.dataset.filter; render(); },
+  'pop-toggle'(el){ ui.popover = ui.popover===el.dataset.pop ? null : el.dataset.pop; render(); },
+  'pop-close'(){ ui.popover=null; render(); },
+  'pop-item'(el){
+    ui.popover=null; render();
+    const fn=ACTS[el.dataset.target];
+    if(fn) fn(el);
+  },
   'adv-open'(){ sheetCtx.afterClose=()=>render(); openSheet(advHTML); },
   'adv-reset'(){ Object.assign(ui.adv,{postal:'',city:'',area:'all',due:'all',weekday:'all',time:'all',noCoords:false}); renderSheet(); },
   'adv-done'(){ closeSheet(); },
