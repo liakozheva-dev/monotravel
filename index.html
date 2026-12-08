@@ -241,9 +241,8 @@ function addressLine(s){
 }
 function isInVienna(s){
   const code=parseInt((s.postalCode||'').replace(/\D/g,''),10);
-  if(code>=1010 && code<=1230) return true;
-  const n=norm(s.city);
-  return n.includes('wien')||n.includes('vienna')||n.includes('вена');
+  if(!isNaN(code)) return code>=1010 && code<=1230;          /* если индекс известен, он решает */
+  return /^(wien|vienna|вена)(\s|$)/.test(norm(s.city).trim()); /* «Wiener Neustadt» — не Вена */
 }
 function nextDue(s,today){ return s.lastVisit ? addDays(s.lastVisit, s.orderEveryDays) : today; }
 function dueLabel(s,today){
@@ -835,6 +834,12 @@ function loadState(){
 }
 let state = loadState();
 state.folders = state.folders || [];
+if(!state.seeded){
+  for(const f of ['Вена','За Веной']) if(!state.folders.includes(f)) state.folders.push(f);
+  state.stores.forEach(s=>{ if(!s.folder) s.folder = isInVienna(s) ? 'Вена' : 'За Веной'; });
+  state.seeded = true;
+  try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
+}
 
 function persist(){
   try{ localStorage.setItem(KEY, JSON.stringify(state)); }
@@ -847,7 +852,7 @@ const ui = {tab:'schedule', dayId:null, storeSearch:'', storeFilter:'all', refin
 const sheetCtx = {render:null, onInput:null, onModel:null, afterClose:null};
 const alertCtx = {onOk:null};
 const draft = {};
-const nf = {name:''};
+const nf = {name:'', from:null};
 const resDraft = {mode:'order', amount:'', newDate:'', note:''};
 const resCtx = {planId:null, stopId:null};
 const offDraft = {from:'', to:'', title:''};
@@ -1525,7 +1530,7 @@ function openFolderPicker(){
 }
 function newFolderHTML(){
   return `<div class="sheet-h"><button class="blue-btn" data-act="close-sheet" style="font-weight:400">Отмена</button>`
-    + `<span>Новая папка</span><button class="blue-btn" data-act="folder-new-save">Готово</button></div>`
+    + `<span>${nf.from ? 'Переименовать папку' : 'Новая папка'}</span><button class="blue-btn" data-act="folder-new-save">Готово</button></div>`
     + `<div class="group" style="margin:16px">${field('Название','nf.name',nf.name,{placeholder:'Грац, Линц, Вена…'})}</div>`
     + `<div class="foot">Папку потом можно выбрать в списке магазинов и в карточке магазина.</div>`;
 }
@@ -1654,7 +1659,9 @@ function storesHTML(){
     + allFolders().map(f=>`<button class="chip ${ui.folder===f?'on':''}" data-act="folder-filter" data-folder="${esc(f)}">${esc(f)} · ${counts[f]||0}</button>`).join('')
     + `<button class="chip" data-act="folder-new-open">+ Папка</button>`;
   const delBtn = (ui.folder!=='all' && ui.folder!=='none')
-    ? `<div class="foot" style="padding:0 16px 8px"><button class="blue-btn" data-act="folder-delete" data-folder="${esc(ui.folder)}">Удалить папку «${esc(ui.folder)}»</button> <span class="cap">магазины останутся без папки</span></div>`
+    ? `<div class="foot" style="padding:0 16px 8px;display:flex;gap:18px;align-items:center">`
+      + `<button class="blue-btn" data-act="folder-rename" data-folder="${esc(ui.folder)}">Переименовать «${esc(ui.folder)}»</button>`
+      + `<button class="red" data-act="folder-delete" data-folder="${esc(ui.folder)}">Удалить</button></div>`
     : '';
   return header
     + `<div class="search"><input data-input="store-search" placeholder="Название, город, адрес" value="${esc(ui.storeSearch)}"></div>`
@@ -2349,10 +2356,22 @@ const ACTS = {
     persist(); rebuildSchedule(false); render();
   },
   'folder-filter'(el){ ui.folder=el.dataset.folder; render(); },
-  'folder-new-open'(){ nf.name=''; openSheet(newFolderHTML); },
+  'folder-new-open'(){ nf.name=''; nf.from=null; openSheet(newFolderHTML); },
+  'folder-rename'(el){ nf.name=el.dataset.folder; nf.from=el.dataset.folder; openSheet(newFolderHTML); },
   'folder-new-save'(){
     const name=nf.name.trim();
     if(!name){ showAlert('Папка','Введите название папки.'); return; }
+    if(nf.from){
+      const old=nf.from;
+      if(name!==old && allFolders().includes(name)){ showAlert('Папка','Папка с таким названием уже есть.'); return; }
+      for(const st of state.stores) if(st.folder===old) st.folder=name;
+      state.folders=state.folders.map(f=>f===old?name:f);
+      addFolder(name);
+      nf.from=null;
+      persist();
+      closeSheet(); ui.folder=name; render();
+      return;
+    }
     addFolder(name);
     if(ui.select){ openFolderPicker(); }
     else { ui.folder=name; closeSheet(); render(); }
