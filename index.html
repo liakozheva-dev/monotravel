@@ -84,6 +84,11 @@ input.switch:checked::after{transform:translateX(20px)}
 .pop button{display:block;width:100%;text-align:left;padding:14px 20px;font-size:17px;border-top:.5px solid var(--sep);white-space:nowrap}
 .pop button:first-child{border-top:0}
 @keyframes popIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}
+.check{width:24px;height:24px;border-radius:50%;border:2px solid #636366;display:inline-flex;align-items:center;justify-content:center;margin-right:12px;flex:0 0 auto;font-size:14px;color:#fff}
+.check.on{background:var(--blue);border-color:var(--blue)}
+.srow{display:flex;align-items:center}
+.selectbar{flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;background:rgba(28,28,30,.97);border-top:.5px solid var(--sep)}
+.selectbar[hidden]{display:none}
 .seg{display:flex;background:var(--card2);border-radius:9px;padding:2px;margin:4px 16px 10px}
 .seg button{flex:1;padding:6px;border-radius:7px;font-size:15px;color:var(--label)}
 .seg button.on{background:#636366}
@@ -144,6 +149,7 @@ input.switch:checked::after{transform:translateX(20px)}
 <body>
 <div id="app">
   <main id="content"></main>
+  <div id="selectbar" class="selectbar" hidden></div>
   <nav class="tabbar" id="tabbar"></nav>
 </div>
 <div id="sheet"></div>
@@ -806,7 +812,7 @@ function newStore(o={}){
     timePreference:o.timePreference||'any',
     wishes:o.wishes||'', contactName:o.contactName||'', phone:o.phone||'',
     lastVisit:null, visits:[], isActive:true, createdAt:Date.now(),
-    district:o.district||'', isProspect:!!o.isProspect
+    district:o.district||'', isProspect:!!o.isProspect, folder:o.folder||''
   };
 }
 function loadState(){
@@ -828,18 +834,20 @@ function loadState(){
   return {profile:defaultProfile(), stores:[], plans:[], offs:[], dayRules:{}};
 }
 let state = loadState();
+state.folders = state.folders || [];
 
 function persist(){
   try{ localStorage.setItem(KEY, JSON.stringify(state)); }
   catch(e){ showAlert('Данные','Не удалось сохранить данные на этом устройстве. Освободите место в Safari.'); }
 }
 
-const ui = {tab:'schedule', dayId:null, storeSearch:'', storeFilter:'all', refining:false, homeBusy:false, popover:null,
+const ui = {tab:'schedule', dayId:null, storeSearch:'', storeFilter:'all', refining:false, homeBusy:false, popover:null, folder:'all', select:false, selected:new Set(),
   adv:{postal:'', city:'', area:'all', district:'all', due:'all', weekday:'all', time:'all', noCoords:false},
   statMode:'days', statMonth:todayVienna().slice(0,7)};
 const sheetCtx = {render:null, onInput:null, onModel:null, afterClose:null};
 const alertCtx = {onOk:null};
 const draft = {};
+const nf = {name:''};
 const resDraft = {mode:'order', amount:'', newDate:'', note:''};
 const resCtx = {planId:null, stopId:null};
 const offDraft = {from:'', to:'', title:''};
@@ -1476,6 +1484,52 @@ function advActiveCount(){
   return [a.postal.trim(), a.city.trim(), a.area!=='all', a.district!=='all', a.due!=='all', a.weekday!=='all', a.time!=='all', a.noCoords]
     .filter(Boolean).length;
 }
+function allFolders(){
+  return [...new Set([...state.folders, ...state.stores.map(s=>s.folder).filter(Boolean)])]
+    .sort((a,b)=>a.localeCompare(b,'ru'));
+}
+function folderCounts(){
+  const c={none:0};
+  for(const s of state.stores){
+    if(!s.isActive) continue;
+    if(s.folder) c[s.folder]=(c[s.folder]||0)+1; else c.none++;
+  }
+  return c;
+}
+function addFolder(name){
+  if(name && !allFolders().includes(name)){ state.folders.push(name); persist(); }
+}
+function moveStores(ids, folder){
+  for(const id of ids){
+    const st=state.stores.find(x=>x.id===id);
+    if(st) st.folder=folder;
+  }
+  if(folder) addFolder(folder);
+  persist();
+}
+function renderSelectBar(){
+  const bar=$('#selectbar'); if(!bar) return;
+  if(!ui.select){ bar.hidden=true; bar.innerHTML=''; return; }
+  bar.hidden=false;
+  bar.innerHTML = `<span class="bold">Выбрано: ${ui.selected.size}</span>`
+    + `<span style="display:flex;gap:18px"><button class="blue-btn bold" data-act="select-move" ${ui.selected.size?'':'disabled'}>Переместить</button>`
+    + `<button class="blue-btn" data-act="select-cancel">Готово</button></span>`;
+}
+function openFolderPicker(){
+  openSheet(()=>`<div class="sheet-h"><button class="blue-btn" data-act="close-sheet" style="font-weight:400">Отмена</button>`
+    + `<span>Переместить ${ui.selected.size}</span><span></span></div>`
+    + `<div class="group" style="margin:12px 16px">`
+    + `<button class="row-link" data-act="folder-pick" data-folder="">Без папки</button>`
+    + allFolders().map(f=>`<button class="row-link" data-act="folder-pick" data-folder="${esc(f)}">${esc(f)}</button>`).join('')
+    + `<button class="row-link blue-btn bold" data-act="folder-new-open">+ Новая папка…</button></div>`);
+}
+function newFolderHTML(){
+  return `<div class="sheet-h"><button class="blue-btn" data-act="close-sheet" style="font-weight:400">Отмена</button>`
+    + `<span>Новая папка</span><button class="blue-btn" data-act="folder-new-save">Готово</button></div>`
+    + `<div class="group" style="margin:16px">${field('Название','nf.name',nf.name,{placeholder:'Грац, Линц, Вена…'})}</div>`
+    + `<div class="foot">Папку потом можно выбрать в списке магазинов и в карточке магазина.</div>`;
+}
+
 function storeMatchesAdv(s, today){
   const a=ui.adv;
   const postal=(s.postalCode||'').replace(/\s/g,'');
@@ -1506,6 +1560,7 @@ function storeListHTML(){
   const list=state.stores.filter(s=>{
     if(!s.isActive) return false;
     if(showProspects ? !s.isProspect : s.isProspect) return false;
+    if(ui.folder==='none' ? !!s.folder : (ui.folder!=='all' && (s.folder||'')!==ui.folder)) return false;
     const hay=[s.legalName,s.shopName,s.city,s.street,s.postalCode].join(' ').toLowerCase();
     if(q && !hay.includes(q)) return false;
     if(!showProspects) switch(ui.storeFilter){
@@ -1523,10 +1578,12 @@ function storeListHTML(){
     const da=nextDue(a,today), db=nextDue(b,today);
     return da<db?-1:(da>db?1:0);
   });
-  if(!list.length) return `<div class="empty" style="padding:32px"><p>${showProspects?'Потенциальных магазинов нет':'Ничего не найдено'}</p>${advActiveCount()?'<button class="btn-plain" data-act="adv-reset-list">Сбросить фильтры</button>':''}</div>`;
+  if(!list.length) return `<div class="empty" style="padding:32px"><p>${showProspects?'Потенциальных магазинов нет':'Ничего не найдено'}</p>${advActiveCount()||ui.folder!=='all'?'<button class="btn-plain" data-act="adv-reset-list">Сбросить фильтры</button>':''}</div>`;
   return `<div class="group">${list.map(s=>{
     const shop=(s.shopName||'').trim();
     const district=s.district ? `район ${esc(s.district)}` : '';
+    const folderTxt = s.folder ? esc(s.folder) : 'Без папки';
+    const sel=ui.selected.has(s.id);
     let status;
     if(s.isProspect){
       status = `<span class="cap">Потенциальный${district?' · '+district:''}</span>`;
@@ -1537,12 +1594,15 @@ function storeListHTML(){
       status = `<div class="row-between cap" style="margin-top:4px"><span>каждые ${s.orderEveryDays} ${daysWord(s.orderEveryDays)}${lastOrder?` · заказ ${fmtMoney(lastOrder.amount)}`:''}${district?` · ${district}`:''}</span>`
         + `<span class="${red?'red':''}">${esc(due)}</span></div>`;
     }
-    return `<button class="row-link" data-act="edit-store" data-id="${s.id}">`
+    return `<button class="row-link ${ui.select?'srow':''}" data-act="${ui.select?'select-toggle':'edit-store'}" data-id="${s.id}">`
+      + (ui.select ? `<span class="check ${sel?'on':''}">${sel?'✓':''}</span>` : '')
+      + `<div style="flex:1;min-width:0">`
       + `<div class="bold" style="font-size:17px">${esc(storeName(s))}</div>`
       + `${shop?`<div class="sub">${esc(s.legalName)}</div>`:''}`
       + `<div class="sub">${esc(addressLine(s))}</div>`
+      + `<div class="cap" style="margin-top:2px">📁 ${folderTxt}</div>`
       + (s.isProspect ? `<div style="margin-top:4px">${status}</div>` : status)
-      + `</button>`;
+      + `</div></button>`;
   }).join('')}</div>`;
 }
 
@@ -1570,7 +1630,7 @@ function advHTML(){
     + `<div class="foot" style="padding-top:12px">Фильтры действуют только на список магазинов, график не меняется.</div>`;
 }
 function popHTML(){
-  const items=[['Добавить магазин','edit-store'],['Вставить список','import-open'],['Импорт из файла (JSON)','import-json'],['Экспорт','export-csv'],['Найти адреса на карте','geocode-missing']];
+  const items=[['Добавить магазин','edit-store'],['Выбрать несколько','select-start'],['Новая папка','folder-new-open'],['Вставить список','import-open'],['Импорт из файла (JSON)','import-json'],['Экспорт','export-csv'],['Найти адреса на карте','geocode-missing']];
   return `<div class="pop-catch" data-act="pop-close"></div>`
     + `<div class="pop" role="menu">${items.map(([l,a])=>`<button data-act="pop-item" data-target="${a}">${esc(l)}</button>`).join('')}</div>`;
 }
@@ -1587,10 +1647,20 @@ function storesHTML(){
   const n=advActiveCount();
   const chips=`<button class="chip ${n?'on':''}" data-act="adv-open">Фильтры${n?` · ${n}`:''}</button>`
     + FILTERS.map(([id,label])=>
-    `<button class="chip ${ui.storeFilter===id?'on':''}" data-act="store-filter" data-filter="${id}">${label}</button>`).join('');
+      `<button class="chip ${ui.storeFilter===id?'on':''}" data-act="store-filter" data-filter="${id}">${label}</button>`).join('');
+  const counts=folderCounts();
+  const fchips=`<button class="chip ${ui.folder==='all'?'on':''}" data-act="folder-filter" data-folder="all">Все папки</button>`
+    + `<button class="chip ${ui.folder==='none'?'on':''}" data-act="folder-filter" data-folder="none">Без папки · ${counts.none||0}</button>`
+    + allFolders().map(f=>`<button class="chip ${ui.folder===f?'on':''}" data-act="folder-filter" data-folder="${esc(f)}">${esc(f)} · ${counts[f]||0}</button>`).join('')
+    + `<button class="chip" data-act="folder-new-open">+ Папка</button>`;
+  const delBtn = (ui.folder!=='all' && ui.folder!=='none')
+    ? `<div class="foot" style="padding:0 16px 8px"><button class="blue-btn" data-act="folder-delete" data-folder="${esc(ui.folder)}">Удалить папку «${esc(ui.folder)}»</button> <span class="cap">магазины останутся без папки</span></div>`
+    : '';
   return header
     + `<div class="search"><input data-input="store-search" placeholder="Название, город, адрес" value="${esc(ui.storeSearch)}"></div>`
     + `<div class="chips">${chips}</div>`
+    + `<div class="chips" style="padding-top:0">${fchips}</div>`
+    + delBtn
     + `<div id="storeList">${storeListHTML()}</div>`;
 }
 
@@ -1663,6 +1733,7 @@ function render(){
     : scheduleHTML();
   $('#content').innerHTML = html;
   $('#tabbar').innerHTML = tabsHTML();
+  renderSelectBar();
 }
 
 /* ==================================================================
@@ -1678,11 +1749,12 @@ function openStoreEditor(id){
       postalCode:st.postalCode, city:st.city, interval:st.orderEveryDays, minutes:st.visitMinutes,
       weekdays:[...st.preferredWeekdays], timePreference:st.timePreference, wishes:st.wishes,
       contact:st.contactName, phone:st.phone,
-      knowsLastVisit:!!manual, lastVisit: manual ? manual.date : todayVienna()
+      knowsLastVisit:!!manual, lastVisit: manual ? manual.date : todayVienna(), folder:st.folder||''
     });
   } else {
     Object.assign(draft, {
       id:null, legalName:'', shopName:'', street:'', postalCode:'', city:'', district:'',
+      folder: (ui.folder!=='all' && ui.folder!=='none') ? ui.folder : '',
       interval:14, minutes:state.profile.defaultVisitMinutes, weekdays:[], timePreference:'any',
       wishes:'', contact:'', phone:'', knowsLastVisit:false, lastVisit:todayVienna()
     });
@@ -1712,6 +1784,10 @@ function editorHTML(){
     + field('Индекс','draft.postalCode',d.postalCode,{inputmode:'numeric'})
     + field('Город (необязательно)','draft.city',d.city,{placeholder:'Wien, Graz…'})
     + field('Номер района','draft.district',d.district,{placeholder:'например 4'})
+    + `<div class="field"><label>Папка</label><select data-model="draft.folder">`
+    + `<option value="" ${!d.folder?'selected':''}>Без папки</option>`
+    + allFolders().map(f=>`<option value="${esc(f)}" ${d.folder===f?'selected':''}>${esc(f)}</option>`).join('')
+    + `</select></div>`
     + `</div>`
     + `<div class="section-h">Как часто заказ</div>`
     + `<div class="group">`
@@ -1757,8 +1833,9 @@ async function saveStore(){
     orderEveryDays:Math.max(1,d.interval), visitMinutes:Math.max(15,d.minutes),
     preferredWeekdays:[...d.weekdays].sort(), timePreference:d.timePreference,
     wishes:d.wishes.trim(), contactName:d.contact.trim(), phone:d.phone.trim(),
-    district:(d.district||'').trim()
+    district:(d.district||'').trim(), folder:d.folder||''
   });
+  if(d.folder) addFolder(d.folder);
   target.visits=target.visits.filter(v=>v.status!=='manual');
   if(d.knowsLastVisit && d.lastVisit) target.visits.push({id:newId(), stopId:null, date:d.lastVisit, status:'manual', amount:0, note:''});
   recomputeLast(target);
@@ -1991,6 +2068,7 @@ function rootObj(path){
     : root==='off' ? offDraft
     : root==='move' ? moveDraft
     : root==='adv' ? ui.adv
+    : root==='nf' ? nf
     : root==='plan' ? currentPlan()
     : null;
   return {obj, key};
@@ -2064,7 +2142,7 @@ function handleInput(el){
 }
 
 const ACTS = {
-  tab(el){ ui.tab=el.dataset.tab; ui.dayId=null; render(); $('#content').scrollTop=0; },
+  tab(el){ ui.tab=el.dataset.tab; ui.dayId=null; ui.select=false; ui.selected=new Set(); render(); $('#content').scrollTop=0; },
   back(){ ui.dayId=null; render(); $('#content').scrollTop=0; },
   'open-day'(el){ ui.dayId=el.dataset.id; ui.refining=false; render(); $('#content').scrollTop=0; },
   'close-sheet'(){ closeSheet(); },
@@ -2269,6 +2347,36 @@ const ACTS = {
   'rule-reset-end'(el){
     const r=state.dayRules[el.dataset.day]; if(r) r.end=null;
     persist(); rebuildSchedule(false); render();
+  },
+  'folder-filter'(el){ ui.folder=el.dataset.folder; render(); },
+  'folder-new-open'(){ nf.name=''; openSheet(newFolderHTML); },
+  'folder-new-save'(){
+    const name=nf.name.trim();
+    if(!name){ showAlert('Папка','Введите название папки.'); return; }
+    addFolder(name);
+    if(ui.select){ openFolderPicker(); }
+    else { ui.folder=name; closeSheet(); render(); }
+  },
+  'folder-delete'(el){
+    const f=el.dataset.folder;
+    if(!confirm(`Удалить папку «${f}»? Магазины останутся без папки.`)) return;
+    for(const s of state.stores) if(s.folder===f) s.folder='';
+    state.folders=state.folders.filter(x=>x!==f);
+    ui.folder='all';
+    persist(); render();
+  },
+  'select-start'(){ ui.select=true; ui.selected=new Set(); ui.popover=null; render(); },
+  'select-cancel'(){ ui.select=false; ui.selected=new Set(); render(); },
+  'select-toggle'(el){
+    const id=el.dataset.id;
+    if(ui.selected.has(id)) ui.selected.delete(id); else ui.selected.add(id);
+    render();
+  },
+  'select-move'(){ openFolderPicker(); },
+  'folder-pick'(el){
+    moveStores([...ui.selected], el.dataset.folder);
+    ui.select=false; ui.selected=new Set();
+    closeSheet(); render();
   },
   'make-client'(el){
     const st=state.stores.find(x=>x.id===el.dataset.id);
