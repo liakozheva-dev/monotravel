@@ -34,11 +34,11 @@ a{color:var(--blue)}
 
 /* Единая шапка для всех вкладок: отступ сверху учитывает статус-бар */
 .header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:flex-end;
-  gap:12px;padding:calc(env(safe-area-inset-top) + 12px) 16px 8px;min-height:calc(env(safe-area-inset-top) + 64px);
+  gap:12px;padding:calc(max(env(safe-area-inset-top),20px) + 36px) 16px 8px;
   background:rgba(0,0,0,.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
 .header h1{margin:0;font-size:34px;line-height:1.1;font-weight:700;letter-spacing:.2px}
 .header-small{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
-  padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:rgba(0,0,0,.85);
+  padding:calc(max(env(safe-area-inset-top),20px) + 26px) 16px 10px;background:rgba(0,0,0,.85);
   backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:.5px solid var(--sep)}
 .header-small .hs-title{font-weight:600;text-align:center;white-space:nowrap}
 .header-small > :last-child{justify-self:end}
@@ -190,6 +190,7 @@ function regionMatch(region, city){
 /* Правило дня: auto | vienna | near | region */
 function areaOk(point, rule){
   if(!rule || !rule.mode || rule.mode==='auto') return true;
+  if(rule.mode==='folder') return (point.folder||'')===(rule.folder||'');
   if(rule.mode==='vienna') return !!point.isVienna;
   if(rule.mode==='near') return !point.isVienna && hasXY(point) && dist(VIENNA_C, point) <= NEAR_KM*1000;
   if(rule.mode==='region') return !rule.region || regionMatch(rule.region, point.city||'');
@@ -304,6 +305,7 @@ function pointFromStop(s, st, day){
     storeId: st ? st.id : s.id,
     name: st ? storeName(st) : 'Магазин',
     city: st ? (st.city||'') : '',
+    folder: st ? (st.folder||'') : '',
     lat: st ? st.latitude : null,
     lng: st ? st.longitude : null,
     isVienna: st ? isInVienna(st) : false,
@@ -347,7 +349,7 @@ class RoutePlanner {
     let due=nextDue(store,today), seq=0; const pts=[]; const limit=addDays(horizonDay,1);
     while(due<=limit && seq<6){
       pts.push({
-        id:`${store.id}#${seq}`, storeId:store.id, name:storeName(store), city:store.city||'',
+        id:`${store.id}#${seq}`, storeId:store.id, name:storeName(store), city:store.city||'', folder:store.folder||'',
         lat:store.latitude, lng:store.longitude, isVienna:isInVienna(store),
         visitMinutes:store.visitMinutes, timePref:store.timePreference,
         prefDays:store.preferredWeekdays||[], due, interval:store.orderEveryDays
@@ -840,7 +842,11 @@ if(!state.seeded){
   for(const f of ['Вена','За Веной']) if(!state.folders.includes(f)) state.folders.push(f);
   state.stores.forEach(s=>{ if(!s.folder) s.folder = isInVienna(s) ? 'Вена' : 'За Веной'; });
   state.seeded = true;
-  try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
+}
+for(const k of Object.keys(state.dayRules||{})){
+  const r=state.dayRules[k];
+  if(r.mode==='vienna'){ r.mode='folder'; r.folder='Вена'; }
+  else if(r.mode==='near' || r.mode==='region'){ r.mode='auto'; r.folder=''; }
 }
 
 function persist(){
@@ -1058,7 +1064,7 @@ async function refineRoad(plan){
     const st=stMap.get(s.storeId);
     if(!st) return 'У части магазинов нет адреса на карте.';
     pts.push({
-      id:s.id, storeId:st.id, name:storeName(st), city:st.city||'', lat:st.latitude, lng:st.longitude,
+      id:s.id, storeId:st.id, name:storeName(st), city:st.city||'', folder:st.folder||'', lat:st.latitude, lng:st.longitude,
       isVienna:isInVienna(st), visitMinutes:s.plannedMinutes, timePref:st.timePreference,
       prefDays:st.preferredWeekdays||[], due:plan.day, interval:st.orderEveryDays
     });
@@ -1122,7 +1128,6 @@ function numRow(label, unit, model, value, min, max, step, sheet){
     + `<input type="number" inputmode="numeric" data-model="${model}" data-kind="num" data-min="${min}" data-max="${max}"${sheet?' data-sheet="1"':''}`
     + ` value="${value}" style="width:64px;text-align:right;background:var(--card2);border:0;border-radius:8px;padding:6px 8px;font-size:17px;color:inherit;outline:none">`
     + `<span class="sub">${unit}</span>`
-    + stepBtns('step', `data-model="${model}"${sheet?' data-sheet="1"':''}`, min, max, step)
     + `</div></div>`;
 }
 function stepBtns(act, extra, min, max, step){
@@ -1250,7 +1255,7 @@ function scheduleHTML(){
       + `</div>`;
   }
   return `<header class="header"><h1>График</h1>`
-    + `${activeStores.length?'<button class="blue-btn" style="font-size:17px" data-act="rebuild-menu">Ещё</button>':''}</header>`
+    + `${activeStores.length?'<button class="blue-btn" style="font-size:17px" data-act="build-open">Составить</button>':''}</header>`
     + body;
 }
 
@@ -1492,7 +1497,7 @@ function statsHTML(){
 /* ==================================================================
    STORES TAB
    ================================================================== */
-const FILTERS=[['all','Все'],['due','Пора ехать'],['vienna','Вена'],['tour','За Веной'],['prospects','Потенциальные']];
+const FILTERS=[['all','Все'],['due','Пора ехать'],['prospects','Потенциальные']];
 
 function advActiveCount(){
   const a=ui.adv;
@@ -1633,7 +1638,6 @@ function advHTML(){
     + `<div class="section-h">Адрес</div><div class="group" style="margin:0 16px">`
     + field('Индекс начинается с','adv.postal',a.postal,{inputmode:'numeric', placeholder:'например 1100'})
     + field('Город','adv.city',a.city,{placeholder:'Wien, Graz…'})
-    + `<div class="field"><label>Район</label>${sel('adv.area',[['all','Любой'],['vienna','Вена'],['near','Соседние города'],['far','Дальше 60 км']],a.area)}</div>`
     + `<div class="field"><label>Номер района</label>${sel('adv.district',[['all','Любой']].concat(districtOptions()),a.district)}</div>`
     + `<div class="row"><span>Без точки на карте</span><input type="checkbox" class="switch" data-model="adv.noCoords" data-kind="bool" ${a.noCoords?'checked':''}></div>`
     + `</div>`
@@ -1660,24 +1664,14 @@ function storesHTML(){
       + `<button class="btn-plain" data-act="import-open">Вставить список</button>`);
   }
   const n=advActiveCount();
-  const chips=`<button class="chip ${n?'on':''}" data-act="adv-open">Фильтры${n?` · ${n}`:''}</button>`
+  const fsel=ui.folder!=='all';
+  const chips=`<button class="chip ${fsel?'on':''}" data-act="folder-open" aria-label="Папки">📁${fsel?' '+esc(ui.folder):''}</button>`
+    + `<button class="chip ${n?'on':''}" data-act="adv-open">Фильтры${n?` · ${n}`:''}</button>`
     + FILTERS.map(([id,label])=>
       `<button class="chip ${ui.storeFilter===id?'on':''}" data-act="store-filter" data-filter="${id}">${label}</button>`).join('');
-  const counts=folderCounts();
-  const fchips=`<button class="chip ${ui.folder==='all'?'on':''}" data-act="folder-filter" data-folder="all">Все папки</button>`
-    + `<button class="chip ${ui.folder==='none'?'on':''}" data-act="folder-filter" data-folder="none">Без папки · ${counts.none||0}</button>`
-    + allFolders().map(f=>`<button class="chip ${ui.folder===f?'on':''}" data-act="folder-filter" data-folder="${esc(f)}">${esc(f)} · ${counts[f]||0}</button>`).join('')
-    + `<button class="chip" data-act="folder-new-open">+ Папка</button>`;
-  const delBtn = (ui.folder!=='all' && ui.folder!=='none')
-    ? `<div class="foot" style="padding:0 16px 8px;display:flex;gap:18px;align-items:center">`
-      + `<button class="blue-btn" data-act="folder-rename" data-folder="${esc(ui.folder)}">Переименовать «${esc(ui.folder)}»</button>`
-      + `<button class="red" data-act="folder-delete" data-folder="${esc(ui.folder)}">Удалить</button></div>`
-    : '';
   return header
     + `<div class="search"><input data-input="store-search" placeholder="Название, город, адрес" value="${esc(ui.storeSearch)}"></div>`
     + `<div class="chips">${chips}</div>`
-    + `<div class="chips" style="padding-top:0">${fchips}</div>`
-    + delBtn
     + `<div id="storeList">${storeListHTML()}</div>`;
 }
 
@@ -1703,9 +1697,6 @@ function settingsHTML(){
     + `<div class="row"><span>Новый визит ${p.defaultVisitMinutes} мин</span>${stepBtns('step', 'data-model="profile.defaultVisitMinutes"', 15, 180, 5)}</div>`
     + `<div class="row"><span>График на ${p.horizonWorkdays} рабочих дней</span>${stepBtns('step', 'data-model="profile.horizonWorkdays"', 5, 20, 1)}</div>`
     + `</div>`
-    + `<div class="section-h">Дни недели</div>`
-    + `<div class="group">${[1,2,3,4,5].map(n=>ruleRowsHTML(n)).join('')}</div>`
-    + `<div class="foot" style="padding-top:8px">Например: понедельник — Грац, вторник — Вена, среда — соседние города, пятница до 15:00. Выбор «Любой район» оставляет дню прежнее поведение. После изменения график пересобирается, отмеченные визиты не трогаются.</div>`
     + `<div class="section-h">Как строится день</div>`
     + `<div class="foot" style="padding-top:6px">В Вене первый визит начинается в ${clock(p.startMinutes)}, последний заканчивается в ${clock(p.endMinutes)}. Утренняя дорога к первому клиенту и вечерняя дорога домой в это окно не входят, поэтому крайние точки дня ставятся ближе к дому.</div>`
     + `<div class="foot" style="padding-top:10px">За Веной выезд из дома в ${clock(p.startMinutes)}, а дома нужно быть к ${clock(p.endMinutes)}. Если дорога длинная, магазинов в дне будет меньше восьми.</div>`
@@ -1713,28 +1704,56 @@ function settingsHTML(){
 }
 
 const RULE_NAMES=['','Понедельник','Вторник','Среда','Четверг','Пятница'];
-const RULE_MODES=[['auto','Любой район'],['vienna','Только Вена'],['near','Соседние города'],['region','Другой город…']];
-function ruleRowsHTML(n){
-  const r=state.dayRules[n]||{mode:'auto', region:'', end:null};
-  const endVal = r.end!=null ? r.end : state.profile.endMinutes;
-  return `<div class="field"><label>${RULE_NAMES[n]}</label><select data-rule="${n}" data-field="mode">`
-    + RULE_MODES.map(([id,label])=>`<option value="${id}" ${r.mode===id?'selected':''}>${label}</option>`).join('')
-    + `</select></div>`
-    + `${r.mode==='region' ? `<div class="field"><label>Город</label><input type="text" data-rule="${n}" data-field="region" value="${esc(r.region||'')}" placeholder="Грац, Линц…"></div>` : ''}`
-    + `<div class="field"><label>Конец дня</label><div style="display:flex;gap:10px;align-items:center;justify-content:flex-end;flex:1">`
-    + `${r.end!=null ? `<button class="sub" style="color:var(--blue)" data-act="rule-reset-end" data-day="${n}">Как в настройках</button>` : ''}`
-    + `<input type="time" data-rule="${n}" data-field="end" value="${clock(endVal)}" style="width:auto;flex:0 0 auto"></div></div>`;
-}
 function handleRule(el){
   const n=el.dataset.rule, f=el.dataset.field;
   const r=state.dayRules[n] || {mode:'auto', region:'', end:null};
   if(f==='end'){ if(el.value==='') return; r.end=parseClock(el.value); }
-  else if(f==='mode'){ r.mode=el.value; if(el.value!=='region') r.region=''; }
-  else if(f==='region'){ r.region=el.value.trim(); }
+  else if(f==='area'){
+    if(el.value==='auto'){ r.mode='auto'; r.folder=''; }
+    else { r.mode='folder'; r.folder=el.value.slice(7); }
+  }
   state.dayRules[n]=r;
   persist();
-  rebuildSchedule(false);
-  render();
+  if(sheetCtx.render) renderSheet();
+}
+
+/* Окно «Составить график»: для каждого рабочего дня выбираем папку и конец дня */
+function buildSheetHTML(){
+  const opts=[['auto','Любой район']].concat(allFolders().map(f=>[`folder:${f}`,f]));
+  const rows=[1,2,3,4,5].map(n=>{
+    const r=state.dayRules[n]||{mode:'auto', folder:'', end:null};
+    const cur = r.mode==='folder' ? `folder:${r.folder}` : 'auto';
+    const endVal = r.end!=null ? r.end : state.profile.endMinutes;
+    return `<div class="field"><label>${RULE_NAMES[n]}</label><select data-rule="${n}" data-field="area">`
+      + opts.map(([v,l])=>`<option value="${esc(v)}" ${cur===v?'selected':''}>${esc(l)}</option>`).join('')
+      + `</select></div>`
+      + `<div class="field"><label>Конец дня</label><input type="time" data-rule="${n}" data-field="end" value="${clock(endVal)}"></div>`;
+  }).join('');
+  return `<div class="sheet-h"><span></span><span>Составить график</span>`
+    + `<button class="blue-btn" data-act="close-sheet" style="font-weight:400">Закрыть</button></div>`
+    + `<div class="section-h">Что ставить в каждый день</div>`
+    + `<div class="group" style="margin:0 16px">${rows}</div>`
+    + `<div class="foot" style="padding-top:10px">Выберите папку для каждого дня: например, понедельник — Грац, вторник — Вена. Программа сама выстроит маршрут и порядок магазинов.</div>`
+    + `<div class="group" style="margin:16px"><button class="row-link blue-btn bold" style="text-align:center" data-act="build-run" data-replace="0">Составить график</button>`
+    + `<button class="row-link red" style="text-align:center" data-act="build-run" data-replace="1">Пересобрать всё, включая ручные правки</button></div>`
+    + `<div class="group" style="margin:0 16px 16px"><button class="row-link blue-btn" style="text-align:center" data-act="off-open">Пропуск дней: праздник, отпуск</button></div>`;
+}
+
+/* Окно выбора папки для фильтра списка магазинов */
+function folderSheetHTML(){
+  const counts=folderCounts();
+  const cur=ui.folder;
+  return `<div class="sheet-h"><span></span><span>Папки</span>`
+    + `<button class="blue-btn" data-act="close-sheet" style="font-weight:400">Готово</button></div>`
+    + `<div class="group" style="margin:12px 16px">`
+    + `<button class="row-link ${cur==='all'?'bold':''}" data-act="folder-filter" data-folder="all">Все магазины${cur==='all'?' ✓':''}</button>`
+    + allFolders().map(f=>`<button class="row-link ${cur===f?'bold':''}" data-act="folder-filter" data-folder="${esc(f)}">`
+        + `${esc(f)} <span class="cap">· ${counts[f]||0}</span>${cur===f?' ✓':''}</button>`).join('')
+    + `<button class="row-link blue-btn" data-act="folder-new-open">+ Новая папка…</button></div>`
+    + (cur!=='all'
+      ? `<div class="group" style="margin:8px 16px"><button class="row-link blue-btn" data-act="folder-rename" data-folder="${esc(cur)}">Переименовать «${esc(cur)}»</button>`
+        + `<button class="row-link red" data-act="folder-delete" data-folder="${esc(cur)}">Удалить папку</button></div>`
+      : '');
 }
 
 /* ==================================================================
@@ -2171,14 +2190,18 @@ const ACTS = {
   },
 
   /* schedule */
-  'rebuild-menu'(){
+  'build-open'(){ openSheet(buildSheetHTML); },
+  'build-run'(el){ buildSchedule(el.dataset.replace==='1'); },
+  'folder-open'(){ openSheet(folderSheetHTML); },
+  'rebuild-menu'(){ openSheet(buildSheetHTML); },
+  'rebuild-menu-old'(){
     openSheet(()=>menuHTML('Ещё', '',
       [{label:'Обновить свободные дни', act:'rebuild', attrs:'data-replace="0"'},
        {label:'Пересобрать всё', act:'rebuild', attrs:'data-replace="1"', red:true},
        {label:'Пропуск дней: праздник, отпуск', act:'off-open'}]));
   },
   rebuild(el){ buildSchedule(el.dataset.replace==='1'); },
-  'rebuild-soft'(){ buildSchedule(false); },
+  'rebuild-soft'(){ openSheet(buildSheetHTML); },
   'off-open'(){ openOffSheet(null); },
   'off-save'(){ saveOff(); },
   'off-del'(el){
@@ -2366,7 +2389,7 @@ const ACTS = {
     const r=state.dayRules[el.dataset.day]; if(r) r.end=null;
     persist(); rebuildSchedule(false); render();
   },
-  'folder-filter'(el){ ui.folder=el.dataset.folder; render(); },
+  'folder-filter'(el){ ui.folder=el.dataset.folder; closeSheet(); render(); },
   'folder-new-open'(){ nf.name=''; nf.from=null; openSheet(newFolderHTML); },
   'folder-rename'(el){ nf.name=el.dataset.folder; nf.from=el.dataset.folder; openSheet(newFolderHTML); },
   'folder-new-save'(){
@@ -2393,7 +2416,7 @@ const ACTS = {
     for(const s of state.stores) if(s.folder===f) s.folder='';
     state.folders=state.folders.filter(x=>x!==f);
     ui.folder='all';
-    persist(); render();
+    persist(); closeSheet(); render();
   },
   'select-start'(){ ui.select=true; ui.selected=new Set(); ui.popover=null; render(); },
   'select-cancel'(){ ui.select=false; ui.selected=new Set(); render(); },
