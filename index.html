@@ -875,19 +875,45 @@ function offTitleFor(day){
    NETWORK: geocoding (Nominatim/OSM) and driving time (OSRM).
    Оба сервиса необязательны: без сети работают оценки.
    ================================================================== */
-async function geocode(street, postal, city){
-  const line=[street,postal,city].map(x=>(x||'').trim()).filter(Boolean).join(' ');
-  if(!line) return null;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+/* «Praterstraße 50/3/1» → улица «Praterstraße», номер «50». Этаж и дверь сервис не понимает. */
+function parseStreet(street){
+  const s0=String(street||'').replace(/,/g,' ').replace(/\s+/g,' ').trim();
+  const m=s0.match(/^(\D+?)\s+(\d+)/);
+  if(!m) return {name:s0, number:''};
+  return {name:m[1].trim(), number:m[2]};
+}
+async function nominatim(params){
   try{
-    const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='
-      + encodeURIComponent(line+', Austria');
-    const r=await fetch(url,{headers:{'Accept-Language':'de,ru'}});
+    const clean={format:'jsonv2', limit:'1', countrycodes:'at'};
+    for(const [k,v] of Object.entries(params)) if(v) clean[k]=v;
+    const r=await fetch('https://nominatim.openstreetmap.org/search?'+new URLSearchParams(clean).toString(),
+      {headers:{'Accept-Language':'de,ru'}});
     if(!r.ok) return null;
     const j=await r.json();
     if(!j.length) return null;
     const lat=parseFloat(j[0].lat), lng=parseFloat(j[0].lon);
     return (isNaN(lat)||isNaN(lng)) ? null : {lat, lng};
   }catch(e){ return null; }
+}
+/* Возвращает {lat,lng,approx}. approx=true — точка по улице без номера дома. */
+async function geocode(street, postal, city){
+  const {name, number}=parseStreet(street);
+  if(!name) return null;
+  const postalS=(postal||'').trim();
+  const cityS=(city||'Wien').trim() || 'Wien';
+  const attempts=[];
+  if(number){
+    attempts.push({params:{street:`${number} ${name}`, postalcode:postalS, city:cityS}, approx:false});
+    attempts.push({params:{q:`${name} ${number}, ${postalS} ${cityS}, Austria`}, approx:false});
+  }
+  attempts.push({params:{street:name, postalcode:postalS, city:cityS}, approx:true});
+  for(let i=0;i<attempts.length;i++){
+    if(i>0) await sleep(1100);   /* Nominatim: не чаще одного запроса в секунду */
+    const c=await nominatim(attempts[i].params);
+    if(c) return {...c, approx:attempts[i].approx};
+  }
+  return null;
 }
 async function drivingMinutes(a,b){
   try{
@@ -1743,8 +1769,9 @@ async function saveStore(){
   if(c){ target.latitude=c.lat; target.longitude=c.lng; }
   persist();
   render();
-  if(c) closeSheet();
-  else showAlert('Адрес','Магазин сохранён, но точка на карте не нашлась. Проверьте улицу, индекс и город — без точки он не попадёт в график.', closeSheet);
+  if(!c) showAlert('Адрес','Магазин сохранён, но точка на карте не нашлась. Проверьте улицу, индекс и город — без точки он не попадёт в график.', closeSheet);
+  else if(c.approx) showAlert('Адрес','Точка найдена только по улице: номер дома не распознан. Проверьте номер в карточке магазина.', closeSheet);
+  else closeSheet();
 }
 
 /* Импорт JSON, подготовленного конвертером из таблицы клиентов.
