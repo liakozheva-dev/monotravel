@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,6 +19,8 @@
   --blue:#0a84ff;--green:#30d158;--orange:#ff9f0a;--red:#ff453a;--tab-h:49px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body,#app,button,a,input,select,textarea,label{touch-action:manipulation}
+input,select,textarea{font-size:16px}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--label);
   font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
   -webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
@@ -1115,6 +1117,14 @@ function field(label, model, value, opts={}){
     + `<input type="${opts.type||'text'}" data-model="${model}" data-live value="${esc(value)}"`
     + `${opts.inputmode?` inputmode="${opts.inputmode}"`:''}${opts.placeholder?` placeholder="${esc(opts.placeholder)}"`:''}></div>`;
 }
+function numRow(label, unit, model, value, min, max, step, sheet){
+  return `<div class="row"><span>${label}</span><div style="display:flex;align-items:center;gap:8px">`
+    + `<input type="number" inputmode="numeric" data-model="${model}" data-kind="num" data-min="${min}" data-max="${max}"${sheet?' data-sheet="1"':''}`
+    + ` value="${value}" style="width:64px;text-align:right;background:var(--card2);border:0;border-radius:8px;padding:6px 8px;font-size:17px;color:inherit;outline:none">`
+    + `<span class="sub">${unit}</span>`
+    + stepBtns('step', `data-model="${model}"${sheet?' data-sheet="1"':''}`, min, max, step)
+    + `</div></div>`;
+}
 function stepBtns(act, extra, min, max, step){
   return `<div class="stepper">`
     + `<button data-act="${act}" ${extra} data-delta="-1" data-min="${min}" data-max="${max}" data-step="${step}">−</button>`
@@ -1798,8 +1808,8 @@ function editorHTML(){
     + `</div>`
     + `<div class="section-h">Как часто заказ</div>`
     + `<div class="group">`
-    + `<div class="row"><span>Каждые ${d.interval} ${daysWord(d.interval)}</span>${stepBtns('step','data-model="draft.interval" data-sheet="1"',1,180,1)}</div>`
-    + `<div class="row"><span>Визит ${d.minutes} мин</span>${stepBtns('step','data-model="draft.minutes" data-sheet="1"',15,180,5)}</div>`
+    + numRow('Каждые', 'дней', 'draft.interval', d.interval, 1, 180, 1, true)
+    + numRow('Визит', 'мин', 'draft.minutes', d.minutes, 15, 180, 5, true)
     + `<div class="row"><span>Знаю дату последнего визита</span>`
     + `<input type="checkbox" class="switch" data-model="draft.knowsLastVisit" data-kind="bool" data-sheet="1" ${d.knowsLastVisit?'checked':''}></div>`
     + `${d.knowsLastVisit ? `<div class="field"><label>Последний визит</label><input type="date" data-model="draft.lastVisit" value="${d.lastVisit}"></div>` : ''}`
@@ -2092,6 +2102,7 @@ function onModelChange(el, live){
     case 'num':  v=Number(el.value)||0; break;
     default:     v=el.value;
   }
+  if(el.dataset.kind==='num' && el.dataset.min!==undefined) v=clamp(v, Number(el.dataset.min), Number(el.dataset.max));
   if(path==='plan.day'){ if(!live) changeDay(v); return; }
   if(path==='plan.anchorMinutes'){
     const p=currentPlan(); if(!p) return;
