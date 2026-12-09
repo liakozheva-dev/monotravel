@@ -91,6 +91,10 @@ input.switch:checked::after{transform:translateX(20px)}
 .srow{display:flex;align-items:center}
 .selectbar{flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;background:rgba(28,28,30,.97);border-top:.5px solid var(--sep)}
 .selectbar[hidden]{display:none}
+.tbadge{display:inline-block;background:var(--red);color:#fff;font-size:11px;font-weight:600;border-radius:999px;padding:0 6px;margin-left:3px;line-height:16px;vertical-align:middle}
+.res-btn{padding:9px 12px;border-radius:10px;background:var(--card2);font-size:15px;font-weight:600}
+.res-btn.green{background:rgba(48,209,88,.2);color:var(--green)}
+.res-btn.red{background:rgba(255,69,58,.18);color:var(--red)}
 .seg{display:flex;background:var(--card2);border-radius:9px;padding:2px;margin:4px 16px 10px}
 .seg button{flex:1;padding:6px;border-radius:7px;font-size:15px;color:var(--label)}
 .seg button.on{background:#636366}
@@ -854,7 +858,7 @@ function persist(){
   catch(e){ showAlert('Данные','Не удалось сохранить данные на этом устройстве. Освободите место в Safari.'); }
 }
 
-const ui = {tab:'schedule', dayId:null, storeSearch:'', storeFilter:'all', refining:false, homeBusy:false, popover:null, folder:'all', select:false, selected:new Set(), storeView:'list', mapSel:null,
+const ui = {tab:'today', dayId:null, storeSearch:'', storeFilter:'all', refining:false, homeBusy:false, popover:null, folder:'all', select:false, selected:new Set(), storeView:'list', mapSel:null,
   adv:{postal:'', city:'', area:'all', district:'all', due:'all', weekday:'all', time:'all', noCoords:false},
   statMode:'days', statMonth:todayVienna().slice(0,7)};
 const sheetCtx = {render:null, onInput:null, onModel:null, afterClose:null};
@@ -863,6 +867,7 @@ const draft = {};
 const nf = {name:'', from:null};
 const vf = {date:'', status:'order', amount:'', note:''};
 const sf = {day:''};
+let pendingRestore = null;
 const resDraft = {mode:'order', amount:'', newDate:'', note:''};
 const resCtx = {planId:null, stopId:null};
 const offDraft = {from:'', to:'', title:''};
@@ -1171,15 +1176,31 @@ function showBusy(text){ $('#busyText').textContent=text; $('#busy').hidden=fals
 function hideBusy(){ $('#busy').hidden=true; }
 
 const ICONS = {
+  today:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
   schedule:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   stores:'<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3"/></svg>',
   stats:'<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
   settings:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>'
 };
+function overdueClients(){
+  const t=todayVienna();
+  return state.stores.filter(x=>x.isActive && !x.isProspect && daysBetween(t,nextDue(x,t))<0).length;
+}
+function todayRemaining(){
+  const plan=state.plans.find(p=>p.day===todayVienna());
+  return plan ? plan.stops.filter(x=>!x.status).length : 0;
+}
 function tabsHTML(){
-  const tabs=[['schedule','График'],['stores','Магазины'],['stats','Статистика'],['settings','Настройки']];
-  return tabs.map(([id,label])=>
-    `<button class="tab ${ui.tab===id?'on':''}" data-act="tab" data-tab="${id}">${ICONS[id]}<span>${label}</span></button>`
+  const badge=(n)=>n>0 ? `<span class="tbadge">${n>999?'999+':n}</span>` : '';
+  const tabs=[
+    ['today', 'Сегодня', todayRemaining()],
+    ['schedule','График', 0],
+    ['stores','Магазины', overdueClients()],
+    ['stats','Статистика', 0],
+    ['settings','Настройки', 0]
+  ];
+  return tabs.map(([id,label,n])=>
+    `<button class="tab ${ui.tab===id?'on':''}" data-act="tab" data-tab="${id}">${ICONS[id]}<span>${label}${badge(n)}</span></button>`
   ).join('');
 }
 
@@ -1747,6 +1768,136 @@ function storeToDay(storeId){
   showAlert('График', `Магазин поставлен на ${dayTitle(day)}.`);
 }
 
+/* ---- Google Maps: ссылки, без встроенной карты ---- */
+function mapsUrl(st){
+  if(st.latitude!=null && st.longitude!=null) return `https://www.google.com/maps/search/?api=1&query=${st.latitude},${st.longitude}`;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressLine(st)||storeName(st))}`;
+}
+
+/* ---- Сегодня ---- */
+function todayHTML(){
+  const t=todayVienna();
+  const plan=state.plans.find(p=>p.day===t);
+  const head=`<header class="header"><h1>Сегодня</h1></header>`;
+  const dateLine=`<div style="padding:0 16px 10px;font-size:15px;color:var(--sec)">${esc(dayTitle(t))}</div>`;
+  if(!plan){
+    return head + dateLine + empty('На сегодня нет визитов',
+      'Составьте график или поставьте магазин в день через карточку магазина.',
+      `<button class="btn-primary" data-act="build-open">Составить график</button>`);
+  }
+  const stMap=storeMap();
+  const stops=orderedStops(plan);
+  const next=stops.find(x=>!x.status);
+  const done=stops.filter(x=>x.status).length;
+  const sum=stops.filter(x=>x.status==='order').reduce((a,x)=>a+(x.amount||0),0);
+  const summary=`<div class="group" style="margin:0 16px">`
+    + `<div class="row"><span>Визитов</span><span class="bold">${done} из ${stops.length}</span></div>`
+    + `<div class="row"><span>Заказы сегодня</span><span class="bold">${fmtMoney(sum)}</span></div>`
+    + (routeLink(plan) ? `<a class="row-link blue-btn" href="${esc(routeLink(plan))}" target="_blank" rel="noopener">Маршрут на сегодня в Картах</a>` : '')
+    + `</div>`;
+  const list=stops.map(x=>todayStopHTML(x,plan,stMap,x===next)).join('');
+  return head + dateLine + summary
+    + `<div class="section-h">Порядок визитов</div><div class="group" style="margin:0 16px">${list || '<div class="row"><span class="sub">В дне нет магазинов</span></div>'}</div>`
+    + `<div style="height:12px"></div>`;
+}
+function todayStopHTML(x,plan,stMap,isNext){
+  const st=stMap.get(x.storeId);
+  const name=st ? storeName(st) : 'Магазин удалён';
+  const last=st ? st.visits.filter(v=>v.status==='order').sort((a,b)=>a.date<b.date?1:-1)[0] : null;
+  const prefill = x.status==='order' ? x.amount : (last ? last.amount : '');
+  const phone = st && st.phone ? `<a href="tel:${esc(telDigits(st.phone))}" style="font-size:15px;display:inline-block;margin-top:4px">${esc(st.phone)}</a>` : '';
+  const wishes = st && st.wishes ? `<div style="font-size:15px;margin-top:4px;white-space:pre-line">Пожелания: ${esc(st.wishes)}</div>` : '';
+  const maps = st ? `<a class="blue-btn" style="font-size:15px" href="${mapsUrl(st)}" target="_blank" rel="noopener">Открыть в Картах</a>` : '';
+  const result = x.status
+    ? `<div class="row-between" style="margin-top:8px"><span>${x.status==='none' && x.note==='отказ' ? '<span class="badge none">Отказ</span>' : resultBadge(x)}</span>`
+      + `<button class="blue-btn" data-act="today-reset" data-plan="${plan.id}" data-id="${x.id}">Изменить</button></div>`
+    : `<div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">`
+      + `<input id="amt-${x.id}" type="text" inputmode="decimal" value="${prefill}" placeholder="сумма €" style="width:96px;background:var(--card2);border:0;border-radius:10px;padding:9px 10px;font-size:16px;color:inherit;outline:none">`
+      + `<button class="res-btn green" data-act="today-res" data-plan="${plan.id}" data-id="${x.id}" data-status="order">Заказ</button>`
+      + `<button class="res-btn" data-act="today-res" data-plan="${plan.id}" data-id="${x.id}" data-status="none">Без заказа</button>`
+      + `<button class="res-btn red" data-act="today-res" data-plan="${plan.id}" data-id="${x.id}" data-status="refusal">Отказ</button></div>`;
+  return `<div class="stop" style="${isNext?'background:rgba(10,132,255,.10)':''}">`
+    + `<div class="row-between"><span class="mono">${clock(x.arrival)}–${clock(x.departure)}</span>${isNext?'<span class="badge city">Следующий</span>':''}</div>`
+    + `<div class="bold" style="font-size:18px;margin-top:2px">${esc(name)}</div>`
+    + (st ? `<div class="sub">${esc(addressLine(st))}</div>` : '')
+    + wishes + phone
+    + (maps ? `<div style="margin-top:6px">${maps}</div>` : '')
+    + result
+    + `</div>`;
+}
+
+/* ---- Резервная копия и восстановление ---- */
+function backupSave(){
+  state.lastBackup = new Date().toISOString();
+  persist();
+  const payload={app:'monolith-route', version:2, exportedAt:state.lastBackup, data:state};
+  const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download=`monolith-backup-${todayVienna()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 4000);
+  render();
+}
+function backupRestorePick(){
+  const inp=document.createElement('input');
+  inp.type='file'; inp.accept='.json,application/json';
+  inp.style.display='none';
+  document.body.appendChild(inp);
+  inp.onchange=async()=>{
+    const f=inp.files && inp.files[0];
+    inp.remove();
+    if(!f) return;
+    let parsed=null;
+    try{ parsed=JSON.parse(await f.text()); }catch(e){ parsed=null; }
+    const data = parsed && parsed.app==='monolith-route' ? parsed.data : null;
+    if(!data || !Array.isArray(data.stores) || !data.profile){
+      showAlert('Восстановление','Это не резервная копия приложения. Нужен файл, сохранённый кнопкой «Сохранить копию данных».');
+      return;
+    }
+    pendingRestore = data;
+    openSheet(()=>menuHTML('Восстановить данные',
+      `В копии ${data.stores.length} магазинов и ${(data.plans||[]).length} дней графика. Текущие данные будут заменены. Перед этим они сохранятся, и их можно вернуть кнопкой «Вернуть данные до восстановления».`,
+      [{label:'Заменить данные копией', act:'restore-apply', red:true}]));
+  };
+  inp.click();
+}
+function normalizeRestore(d){
+  return {
+    profile:{...defaultProfile(), ...(d.profile||{})},
+    stores:(d.stores||[]).map(s=>({visits:[], ...s})),
+    plans:d.plans||[],
+    offs:d.offs||[],
+    dayRules:d.dayRules||{},
+    folders:d.folders||[],
+    seeded:true,
+    lastBackup:d.lastBackup||null
+  };
+}
+
+/* ---- Внимание: что нужно поправить в базе ---- */
+function attentionHTML(){
+  const active=state.stores.filter(s=>s.isActive);
+  const clients=active.filter(s=>!s.isProspect);
+  const storeRow=s=>`<button class="row-link" data-act="edit-store" data-id="${s.id}">`
+    + `<div class="bold">${esc(storeName(s))}</div><div class="sub">${esc(addressLine(s)) || 'адрес не указан'}</div></button>`;
+  const byName={};
+  for(const s of active){ const k=norm(s.legalName); (byName[k]=byName[k]||[]).push(s); }
+  const sections=[
+    ['Нет точки на карте', active.filter(s=>s.latitude==null)],
+    ['Визиты без суммы (из таблицы)', clients.filter(s=>s.visits.some(v=>v.status==='none' && /не указана/.test(v.note||'')))],
+    ['Без папки', clients.filter(s=>!s.folder)],
+    ['Возможные дубли', Object.values(byName).filter(a=>a.length>1).flat()]
+  ];
+  return sections.map(([title,list])=>
+    `<div class="section-h">${title} (${list.length})</div>`
+    + (list.length
+      ? `<div class="group" style="margin:0 16px">${list.slice(0,60).map(storeRow).join('')}</div>`
+        + (list.length>60 ? `<div class="foot">и ещё ${list.length-60}</div>` : '')
+      : `<div class="foot">Всё в порядке</div>`)
+  ).join('') + `<div style="height:12px"></div>`;
+}
+
 function districtOptions(){
   const ids=[...new Set(state.stores.map(s=>s.district).filter(Boolean))].sort((a,b)=>Number(a)-Number(b));
   return [['none','Без района']].concat(ids.map(d=>[d,'Район '+d]));
@@ -1790,11 +1941,11 @@ function storesHTML(){
     + `<button class="chip ${n?'on':''}" data-act="adv-open">Фильтры${n?` · ${n}`:''}</button>`
     + FILTERS.map(([id,label])=>
       `<button class="chip ${ui.storeFilter===id?'on':''}" data-act="store-filter" data-filter="${id}">${label}</button>`).join('');
-  const views=[['list','Список'],['map','Карта'],['suggest','Куда ехать']];
+  const views=[['list','Список'],['suggest','Куда ехать'],['attention','Внимание']];
   const seg=`<div class="seg" style="margin:4px 16px 10px">`
     + views.map(([id,l])=>`<button class="${ui.storeView===id?'on':''}" data-act="store-view" data-view="${id}">${l}</button>`).join('')
     + `</div>`;
-  const content = ui.storeView==='map' ? mapHTML() : ui.storeView==='suggest' ? suggestHTML() : `<div id="storeList">${storeListHTML()}</div>`;
+  const content = ui.storeView==='attention' ? attentionHTML() : ui.storeView==='suggest' ? suggestHTML() : `<div id="storeList">${storeListHTML()}</div>`;
   return header
     + `<div class="search"><input data-input="store-search" placeholder="Название, индекс, район, папка" value="${esc(ui.storeSearch)}"></div>`
     + `<div class="chips">${chips}</div>`
@@ -1824,6 +1975,14 @@ function settingsHTML(){
     + `<div class="row"><span>Новый визит ${p.defaultVisitMinutes} мин</span>${stepBtns('step', 'data-model="profile.defaultVisitMinutes"', 15, 180, 5)}</div>`
     + `<div class="row"><span>График на ${p.horizonWorkdays} рабочих дней</span>${stepBtns('step', 'data-model="profile.horizonWorkdays"', 5, 20, 1)}</div>`
     + `</div>`
+    + `<div class="section-h">Данные</div>`
+    + `<div class="group">`
+    + `<div class="row"><span>Последняя копия</span><span class="sub">${p.lastBackupText || (state.lastBackup ? esc(dayTitle(state.lastBackup.slice(0,10))) : 'не было')}</span></div>`
+    + `<button class="row-link blue-btn bold" data-act="backup-save">Сохранить копию данных</button>`
+    + `<button class="row-link blue-btn" data-act="backup-restore">Восстановить из копии…</button>`
+    + (localStorage.getItem(KEY+'.before') ? `<button class="row-link red" data-act="restore-undo">Вернуть данные до восстановления</button>` : '')
+    + `</div>`
+    + `<div class="foot" style="padding-top:8px">Копия — это один файл со всеми магазинами, визитами, графиком и папками. Сохраняйте её в «Файлы» или в облако, например раз в неделю. Восстановление заменяет текущие данные, но перед этим они сохраняются, и их можно вернуть.</div>`
     + `<div class="section-h">Как строится день</div>`
     + `<div class="foot" style="padding-top:6px">В Вене первый визит начинается в ${clock(p.startMinutes)}, последний заканчивается в ${clock(p.endMinutes)}. Утренняя дорога к первому клиенту и вечерняя дорога домой в это окно не входят, поэтому крайние точки дня ставятся ближе к дому.</div>`
     + `<div class="foot" style="padding-top:10px">За Веной выезд из дома в ${clock(p.startMinutes)}, а дома нужно быть к ${clock(p.endMinutes)}. Если дорога длинная, магазинов в дне будет меньше восьми.</div>`
@@ -1890,6 +2049,7 @@ function render(){
   const plan = ui.dayId ? currentPlan() : null;
   if(ui.dayId && !plan) ui.dayId=null;
   const html = plan ? dayHTML(plan)
+    : ui.tab==='today' ? todayHTML()
     : ui.tab==='stores' ? storesHTML()
     : ui.tab==='stats' ? statsHTML()
     : ui.tab==='settings' ? settingsHTML()
@@ -1971,6 +2131,7 @@ function editorHTML(){
     + `<option value="afternoon" ${d.timePreference==='afternoon'?'selected':''}>После обеда</option></select></div>`
     + `<div class="field" style="align-items:flex-start"><textarea class="note" rows="3" placeholder="Что клиент просит, подъезд, что берёт" data-model="draft.wishes" data-live>${esc(d.wishes)}</textarea></div>`
     + `</div>`
+    + (d.id && st ? `<div class="group" style="margin:16px 16px 0"><a class="row-link blue-btn" style="text-align:center;display:block" href="${mapsUrl(st)}" target="_blank" rel="noopener">Открыть в Google Картах</a></div>` : '')
     + (d.id ? visitFormHTML(d.id) : '')
     + `<div class="section-h">Связь</div>`
     + `<div class="group">`
@@ -2324,6 +2485,39 @@ const ACTS = {
   'build-open'(){ openSheet(buildSheetHTML); },
   'build-run'(el){ buildSchedule(el.dataset.replace==='1'); },
   'folder-open'(){ openSheet(folderSheetHTML); },
+  'today-res'(el){
+    const plan=planById(el.dataset.plan);
+    const stop=plan && plan.stops.find(x=>x.id===el.dataset.id);
+    if(!stop) return;
+    const status=el.dataset.status;
+    const raw=(document.getElementById('amt-'+stop.id)||{}).value||'';
+    if(status==='order' && parseMoney(raw)<=0){ showAlert('Визит','Введите сумму заказа.'); return; }
+    setStopResult(plan, stop, {status: status==='refusal' ? 'none' : status, amount: raw, note: status==='refusal' ? 'отказ' : ''});
+    render();
+  },
+  'today-reset'(el){
+    const plan=planById(el.dataset.plan);
+    const stop=plan && plan.stops.find(x=>x.id===el.dataset.id);
+    if(stop){ setStopResult(plan, stop, {status:null}); render(); }
+  },
+  'backup-save'(){ backupSave(); },
+  'backup-restore'(){ backupRestorePick(); },
+  'restore-apply'(){
+    if(!pendingRestore) return;
+    try{ localStorage.setItem(KEY+'.before', JSON.stringify(state)); }catch(e){}
+    state = normalizeRestore(pendingRestore);
+    pendingRestore = null;
+    persist();
+    closeSheet(); ui.dayId=null; render();
+    showAlert('Восстановление','Данные восстановлены из копии.');
+  },
+  'restore-undo'(){
+    const raw=localStorage.getItem(KEY+'.before');
+    if(!raw) return;
+    state = normalizeRestore(JSON.parse(raw));
+    persist(); ui.dayId=null; render();
+    showAlert('Восстановление','Вернул данные, которые были до восстановления.');
+  },
   'store-view'(el){ ui.storeView=el.dataset.view; render(); },
   'map-pick'(el){ ui.mapSel=el.dataset.id; render(); },
   'visit-add'(el){ addVisitManual(el.dataset.store); },
