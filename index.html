@@ -854,13 +854,15 @@ function persist(){
   catch(e){ showAlert('Данные','Не удалось сохранить данные на этом устройстве. Освободите место в Safari.'); }
 }
 
-const ui = {tab:'schedule', dayId:null, storeSearch:'', storeFilter:'all', refining:false, homeBusy:false, popover:null, folder:'all', select:false, selected:new Set(),
+const ui = {tab:'schedule', dayId:null, storeSearch:'', storeFilter:'all', refining:false, homeBusy:false, popover:null, folder:'all', select:false, selected:new Set(), storeView:'list', mapSel:null,
   adv:{postal:'', city:'', area:'all', district:'all', due:'all', weekday:'all', time:'all', noCoords:false},
   statMode:'days', statMonth:todayVienna().slice(0,7)};
 const sheetCtx = {render:null, onInput:null, onModel:null, afterClose:null};
 const alertCtx = {onOk:null};
 const draft = {};
 const nf = {name:'', from:null};
+const vf = {date:'', status:'order', amount:'', note:''};
+const sf = {day:''};
 const resDraft = {mode:'order', amount:'', newDate:'', note:''};
 const resCtx = {planId:null, stopId:null};
 const offDraft = {from:'', to:'', title:''};
@@ -1573,24 +1575,21 @@ function storeMatchesAdv(s, today){
   if(a.noCoords && s.latitude!=null && s.longitude!=null) return false;
   return true;
 }
-function storeListHTML(){
+function listFilter(st, showProspects){
+  if(!st.isActive) return false;
+  if(showProspects ? !st.isProspect : st.isProspect) return false;
+  if(ui.folder==='none' ? !!st.folder : (ui.folder!=='all' && (st.folder||'')!==ui.folder)) return false;
   const q=ui.storeSearch.trim().toLowerCase();
+  const hay=[st.legalName,st.shopName,st.city,st.street,st.postalCode,st.folder,st.district].join(' ').toLowerCase();
+  if(q && !hay.includes(q)) return false;
+  const today=todayVienna();
+  if(!showProspects && ui.storeFilter==='due' && daysBetween(today,nextDue(st,today))>0) return false;
+  return storeMatchesAdv(st, today);
+}
+function storeListHTML(){
   const today=todayVienna();
   const showProspects=ui.storeFilter==='prospects';
-  const list=state.stores.filter(s=>{
-    if(!s.isActive) return false;
-    if(showProspects ? !s.isProspect : s.isProspect) return false;
-    if(ui.folder==='none' ? !!s.folder : (ui.folder!=='all' && (s.folder||'')!==ui.folder)) return false;
-    const hay=[s.legalName,s.shopName,s.city,s.street,s.postalCode].join(' ').toLowerCase();
-    if(q && !hay.includes(q)) return false;
-    if(!showProspects) switch(ui.storeFilter){
-      case 'due':    if(daysBetween(today, nextDue(s,today)) > 0) return false; break;
-      case 'vienna': if(!isInVienna(s)) return false; break;
-      case 'tour':   if(isInVienna(s)) return false; break;
-      default: break;
-    }
-    return storeMatchesAdv(s, today);
-  }).sort((a,b)=>{
+  const list=state.stores.filter(x=>listFilter(x,showProspects)).sort((a,b)=>{
     if(showProspects){
       const da=Number(a.district)||99, db=Number(b.district)||99;
       return da!==db ? da-db : storeName(a).localeCompare(storeName(b),'ru');
@@ -1620,10 +1619,132 @@ function storeListHTML(){
       + `<div class="bold" style="font-size:17px">${esc(storeName(s))}</div>`
       + `${shop?`<div class="sub">${esc(s.legalName)}</div>`:''}`
       + `<div class="sub">${esc(addressLine(s))}</div>`
-      + `<div class="cap" style="margin-top:2px">📁 ${folderTxt}</div>`
+      + `<div class="cap" style="margin-top:2px">📁 ${folderTxt}${s.postalCode?' · индекс '+esc(s.postalCode):''}</div>`
       + (s.isProspect ? `<div style="margin-top:4px">${status}</div>` : status)
       + `</div></button>`;
   }).join('')}</div>`;
+}
+
+/* ---- Карта: точки по координатам, без внешних карт ---- */
+function mapHTML(){
+  const today=todayVienna();
+  const showProspects=ui.storeFilter==='prospects';
+  const list=state.stores.filter(s=>listFilter(s,showProspects) && s.latitude!=null && s.longitude!=null);
+  if(!list.length) return empty('Нет точек на карте','Найдите адреса через «+» → «Найти адреса на карте» или выберите другой фильтр.');
+  const lat=list.map(s=>s.latitude), lng=list.map(s=>s.longitude);
+  const minLat=Math.min(...lat)-0.005, maxLat=Math.max(...lat)+0.005;
+  const minLng=Math.min(...lng)-0.005, maxLng=Math.max(...lng)+0.005;
+  const k=Math.cos(((minLat+maxLat)/2)*Math.PI/180);
+  const wX=(maxLng-minLng)*k, hY=maxLat-minLat;
+  const sc=Math.min(340/wX, 520/hY);
+  const W=Math.round(wX*sc+20), H=Math.round(hY*sc+20);
+  const X=x=>(10+(x-minLng)*k*sc).toFixed(1);
+  const Y=y=>(10+(maxLat-y)*sc).toFixed(1);
+  const dots=list.map(s=>{
+    const d=daysBetween(today,nextDue(s,today));
+    const color = s.isProspect ? '#0a84ff' : (d<0 ? '#ff453a' : (d<=3 ? '#ff9f0a' : '#30d158'));
+    const sel=ui.mapSel===s.id;
+    return `<circle cx="${X(s.longitude)}" cy="${Y(s.latitude)}" r="${sel?8:5}" fill="${color}" stroke="${sel?'#fff':'#000'}" stroke-width="1.5" data-act="map-pick" data-id="${s.id}"/>`;
+  }).join('');
+  return `<div style="margin:0 16px"><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;background:#111;border-radius:14px;display:block">${dots}</svg></div>`
+    + `<div class="cap" style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;padding:10px 16px">`
+    + `<span style="color:#ff453a">● просрочен</span><span style="color:#ff9f0a">● скоро</span><span style="color:#30d158">● в норме</span><span style="color:#0a84ff">● потенциальный</span></div>`
+    + mapInfoHTML(list);
+}
+function mapInfoHTML(list){
+  const s=list.find(x=>x.id===ui.mapSel);
+  if(!s) return `<div class="foot" style="text-align:center;padding-top:4px">Нажмите точку на карте</div>`;
+  return `<div class="group" style="margin:8px 16px"><div style="padding:12px 16px">`
+    + `<div class="bold" style="font-size:17px">${esc(storeName(s))}</div>`
+    + `<div class="sub">${esc(addressLine(s))}</div>`
+    + `<div class="cap" style="margin-top:3px">${s.isProspect?'Потенциальный':esc(dueLabel(s,todayVienna()))}${s.folder?' · 📁 '+esc(s.folder):''}</div></div>`
+    + `<button class="row-link" data-act="edit-store" data-id="${s.id}">Карточка магазина</button>`
+    + `<button class="row-link blue-btn" data-act="pick-day" data-store="${s.id}">Добавить в день</button></div>`;
+}
+
+/* ---- «Куда ехать»: рейтинг клиентов ---- */
+function ptOf(st){ return {lat:st.latitude, lng:st.longitude}; }
+function suggestHTML(){
+  const today=todayVienna();
+  const cands=state.stores.filter(s=>!s.isProspect && listFilter(s,false) && s.latitude!=null && s.longitude!=null);
+  const urgent=cands.filter(s=>daysBetween(today,nextDue(s,today))<=0);
+  const rows=cands.map(s=>{
+    const d=daysBetween(today,nextDue(s,today));
+    const last=s.visits.filter(v=>v.status==='order').sort((a,b)=>a.date<b.date?1:-1)[0];
+    const near=urgent.filter(u=>u.id!==s.id && dist(ptOf(u),ptOf(s))<=3000).length;
+    const km=dist(homeCoord(), ptOf(s))/1000;
+    let score=0; const reasons=[];
+    if(d<0){ score+=Math.min(-d,60); reasons.push(`просрочен на ${-d} ${daysWord(-d)}`); }
+    else if(d<=1){ score+=25; reasons.push(d===0?'пора ехать':'завтра'); }
+    if(last){ score+=Math.min(last.amount/40,20); reasons.push(`последний заказ ${fmtMoney(last.amount)}`); }
+    if(near>0){ score+=Math.min(near*3,15); reasons.push(`рядом ещё ${near} срочн.`); }
+    score-=Math.min(km,30)*0.5;
+    reasons.push(`${km.toFixed(1)} км от дома`);
+    return {s,score,reasons};
+  }).sort((a,b)=>b.score-a.score).slice(0,30);
+  if(!rows.length) return empty('Пока нечего предложить','Нужны клиенты с точками на карте. Найдите адреса через «+» → «Найти адреса на карте».');
+  return `<div class="section-h">Куда ехать в первую очередь</div><div class="group" style="margin:0 16px">`
+    + rows.map(r=>`<div class="row-link" style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">`
+      + `<button style="flex:1;text-align:left" data-act="edit-store" data-id="${r.s.id}">`
+      + `<div class="bold" style="font-size:17px">${esc(storeName(r.s))}</div>`
+      + `<div class="sub">${esc(addressLine(r.s))}</div>`
+      + `<div class="cap" style="margin-top:3px">${r.reasons.map(esc).join(' · ')}</div></button>`
+      + `<button class="blue-btn" style="font-size:15px;padding-top:2px" data-act="pick-day" data-store="${r.s.id}">В день</button></div>`).join('')
+    + `</div>`;
+}
+
+/* ---- Записать прошлый визит и поставить магазин в день (из карточки) ---- */
+function nextWorkday(){
+  let d=todayVienna(); const off=offDays();
+  while(isWeekend(d) || off.has(d)) d=addDays(d,1);
+  return d;
+}
+function visitFormHTML(id){
+  return `<div class="section-h">Записать прошлый визит</div><div class="group" style="margin:0 16px">`
+    + `<div class="field"><label>Дата</label><input type="date" data-model="vf.date" data-kind="date" value="${vf.date}"></div>`
+    + `<div class="field"><label>Итог</label><select data-model="vf.status" data-sheet="1">`
+    + `<option value="order" ${vf.status==='order'?'selected':''}>Заказ</option>`
+    + `<option value="none" ${vf.status==='none'?'selected':''}>Без заказа</option>`
+    + `<option value="refusal" ${vf.status==='refusal'?'selected':''}>Отказ</option></select></div>`
+    + (vf.status==='order' ? `<div class="field"><label>Сумма, €</label><input type="text" inputmode="decimal" data-model="vf.amount" data-live value="${esc(vf.amount)}" placeholder="0"></div>` : '')
+    + `<div class="field"><label>Заметка</label><input type="text" data-model="vf.note" data-live value="${esc(vf.note)}" placeholder="пожелания, причина отказа"></div>`
+    + `<div class="row"><button class="blue-btn bold" data-act="visit-add" data-store="${id}">Записать визит</button></div></div>`
+    + `<div class="section-h">Добавить в график</div><div class="group" style="margin:0 16px">`
+    + `<div class="field"><label>День</label><input type="date" data-model="sf.day" data-kind="date" value="${sf.day}"></div>`
+    + `<div class="row"><button class="blue-btn bold" data-act="store-to-day" data-store="${id}">Поставить в график на этот день</button></div></div>`;
+}
+function addVisitManual(storeId){
+  const st=state.stores.find(x=>x.id===storeId); if(!st) return;
+  if(!vf.date || vf.date>todayVienna()){ showAlert('Визит','Дата визита не может быть в будущем. Для будущих дней используйте «Добавить в график».'); return; }
+  const amount = vf.status==='order' ? parseMoney(vf.amount) : 0;
+  if(vf.status==='order' && amount<=0){ showAlert('Визит','Введите сумму заказа.'); return; }
+  let note=vf.note.trim();
+  if(vf.status==='refusal') note = note ? 'отказ: '+note : 'отказ';
+  const status = vf.status==='order' ? 'order' : 'none';
+  st.visits.push({id:newId(), stopId:null, date:vf.date, status, amount, note});
+  recomputeLast(st);
+  persist();
+  vf.amount=''; vf.note='';
+  renderSheet(); render();
+  showAlert('Визит','Визит записан.');
+}
+function storeToDay(storeId){
+  const day=sf.day;
+  if(!day){ showAlert('График','Выберите день.'); return; }
+  if(day<todayVienna()){ showAlert('График','Нельзя поставить визит в прошедший день.'); return; }
+  if(offDays().has(day)){ showAlert('График','На этот день стоит пропуск (праздник или отпуск).'); return; }
+  let plan=state.plans.find(p=>p.day===day);
+  if(plan && plan.stops.some(x=>x.storeId===storeId)){ showAlert('График','Этот магазин уже стоит в этом дне.'); return; }
+  if(!plan){
+    plan={id:newId(), day, kind:'city', isCustom:true, note:'', leaveHome:null, arriveHome:null,
+      anchorMinutes:null, overflowMinutes:0, stops:[]};
+    state.plans.push(plan);
+  }
+  plan.isCustom=true;
+  addStopToPlan(plan, storeId);
+  persist();
+  closeSheet(); render();
+  showAlert('График', `Магазин поставлен на ${dayTitle(day)}.`);
 }
 
 function districtOptions(){
@@ -1669,10 +1790,16 @@ function storesHTML(){
     + `<button class="chip ${n?'on':''}" data-act="adv-open">Фильтры${n?` · ${n}`:''}</button>`
     + FILTERS.map(([id,label])=>
       `<button class="chip ${ui.storeFilter===id?'on':''}" data-act="store-filter" data-filter="${id}">${label}</button>`).join('');
+  const views=[['list','Список'],['map','Карта'],['suggest','Куда ехать']];
+  const seg=`<div class="seg" style="margin:4px 16px 10px">`
+    + views.map(([id,l])=>`<button class="${ui.storeView===id?'on':''}" data-act="store-view" data-view="${id}">${l}</button>`).join('')
+    + `</div>`;
+  const content = ui.storeView==='map' ? mapHTML() : ui.storeView==='suggest' ? suggestHTML() : `<div id="storeList">${storeListHTML()}</div>`;
   return header
-    + `<div class="search"><input data-input="store-search" placeholder="Название, город, адрес" value="${esc(ui.storeSearch)}"></div>`
+    + `<div class="search"><input data-input="store-search" placeholder="Название, индекс, район, папка" value="${esc(ui.storeSearch)}"></div>`
     + `<div class="chips">${chips}</div>`
-    + `<div id="storeList">${storeListHTML()}</div>`;
+    + seg
+    + content;
 }
 
 /* ==================================================================
@@ -1795,6 +1922,7 @@ function openStoreEditor(id){
       wishes:'', contact:'', phone:'', knowsLastVisit:false, lastVisit:todayVienna()
     });
   }
+  vf.date=todayVienna(); vf.status='order'; vf.amount=''; vf.note=''; sf.day=nextWorkday();
   openSheet(editorHTML);
   sheetCtx.onModel = updateSaveState;
 }
@@ -1843,6 +1971,7 @@ function editorHTML(){
     + `<option value="afternoon" ${d.timePreference==='afternoon'?'selected':''}>После обеда</option></select></div>`
     + `<div class="field" style="align-items:flex-start"><textarea class="note" rows="3" placeholder="Что клиент просит, подъезд, что берёт" data-model="draft.wishes" data-live>${esc(d.wishes)}</textarea></div>`
     + `</div>`
+    + (d.id ? visitFormHTML(d.id) : '')
     + `<div class="section-h">Связь</div>`
     + `<div class="group">`
     + field('Контакт','draft.contact',d.contact)
@@ -2012,14 +2141,14 @@ function openStorePicker(plan, opts={}){
     const used=new Set(plan.stops.map(s=>s.storeId));
     const qq=(q||'').trim().toLowerCase();
     const list=state.stores.filter(s=>s.isActive && !used.has(s.id) &&
-      (!qq || [s.legalName,s.shopName,s.city,s.street].join(' ').toLowerCase().includes(qq)));
+      (!qq || [s.legalName,s.shopName,s.city,s.street,s.postalCode,s.district,s.folder].join(' ').toLowerCase().includes(qq)));
     if(!list.length) return `<div class="row"><span class="sub">Нет подходящих магазинов</span></div>`;
     return list.map(s=>`<button class="row-link" data-act="${act}" data-plan="${plan.id}" data-stop="${stopId}" data-store="${s.id}">`
-      + `<div>${esc(storeName(s))}</div><div class="cap">${esc(addressLine(s))}</div></button>`).join('');
+      + `<div>${esc(storeName(s))}</div><div class="cap">${esc(addressLine(s))}${s.district?' · район '+esc(s.district):''}${s.folder?' · 📁 '+esc(s.folder):''}</div></button>`).join('');
   };
   openSheet(()=>`<div class="sheet-h"><span></span><span>${esc(title)}</span>`
     + `<button class="blue-btn" data-act="close-sheet" style="font-weight:400">Закрыть</button></div>`
-    + `<div class="search" style="margin-top:12px"><input data-input="picker" placeholder="Название, город, адрес"></div>`
+    + `<div class="search" style="margin-top:12px"><input data-input="picker" placeholder="Название, индекс, район, папка"></div>`
     + `<div class="group" id="pickerList" style="margin-bottom:16px">${rows('')}</div>`);
   sheetCtx.onInput=(v)=>{ const el=document.getElementById('pickerList'); if(el) el.innerHTML=rows(v); };
 }
@@ -2105,6 +2234,8 @@ function rootObj(path){
     : root==='move' ? moveDraft
     : root==='adv' ? ui.adv
     : root==='nf' ? nf
+    : root==='vf' ? vf
+    : root==='sf' ? sf
     : root==='plan' ? currentPlan()
     : null;
   return {obj, key};
@@ -2193,6 +2324,10 @@ const ACTS = {
   'build-open'(){ openSheet(buildSheetHTML); },
   'build-run'(el){ buildSchedule(el.dataset.replace==='1'); },
   'folder-open'(){ openSheet(folderSheetHTML); },
+  'store-view'(el){ ui.storeView=el.dataset.view; render(); },
+  'map-pick'(el){ ui.mapSel=el.dataset.id; render(); },
+  'visit-add'(el){ addVisitManual(el.dataset.store); },
+  'store-to-day'(el){ storeToDay(el.dataset.store); },
   'rebuild-menu'(){ openSheet(buildSheetHTML); },
   'rebuild-menu-old'(){
     openSheet(()=>menuHTML('Ещё', '',
