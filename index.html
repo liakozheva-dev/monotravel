@@ -95,6 +95,22 @@ input.switch:checked::after{transform:translateX(20px)}
 .res-btn{padding:9px 12px;border-radius:10px;background:var(--card2);font-size:15px;font-weight:600}
 .res-btn.green{background:rgba(48,209,88,.2);color:var(--green)}
 .res-btn.red{background:rgba(255,69,58,.18);color:var(--red)}
+.swipe-wrap{position:relative;overflow:hidden;border-radius:12px;margin-bottom:8px}
+.swipe-del{position:absolute;right:0;top:0;bottom:0;width:90px;display:flex;align-items:center;justify-content:center;background:var(--red)}
+.swipe-del button{color:#fff;font-weight:600;width:100%;height:100%}
+.swipe-row{position:relative;background:var(--card);padding:12px 14px;transition:transform .2s ease;touch-action:pan-y;border-radius:12px}
+.planbar{display:flex;align-items:center;justify-content:space-between;margin:4px 16px 12px;background:var(--card);border-radius:14px;padding:8px}
+.navbtn{width:48px;height:38px;font-size:30px;color:var(--blue);line-height:1}
+.statrow{display:flex;justify-content:space-between;padding:14px 16px}
+.navlinks{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:15px;align-items:center}
+.navlinks a{color:var(--blue);text-decoration:none}
+.resrow{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.amt{width:76px;background:var(--card2);border:0;border-radius:10px;padding:9px 10px;font-size:16px;color:inherit;outline:none}
+.tbl{width:100%;border-collapse:collapse;font-size:13px;background:var(--card);border-radius:12px;overflow:hidden}
+.tbl th{font-weight:500;color:var(--sec);font-size:12px;text-align:left;padding:8px 6px;border-bottom:.5px solid var(--sep)}
+.tbl td{padding:8px 6px;border-bottom:.5px solid var(--sep);vertical-align:top}
+.tbl tbody tr{cursor:pointer}
+.tbl tr:last-child td{border-bottom:0}
 .seg{display:flex;background:var(--card2);border-radius:9px;padding:2px;margin:4px 16px 10px}
 .seg button{flex:1;padding:6px;border-radius:7px;font-size:15px;color:var(--label)}
 .seg button.on{background:#636366}
@@ -2773,6 +2789,430 @@ const ACTS = {
     closeSheet(); render();
   }
 };
+
+
+/* ==================================================================
+   ПЕРЕСОБРАННЫЕ ЭКРАНЫ: План, Магазины (таблица), Настройки, Карточка.
+   Объявления ниже заменяют одноимённые функции выше по файлу.
+   ================================================================== */
+const I18N = {
+  ru:{plan:'План',stores:'Магазины',stats:'Статистика',settings:'Настройки',today:'сегодня',week:'Неделя',day:'День',
+    build:'Составить',visits:'Визиты',sum:'Сумма за день',order:'Заказ',refusal:'Отказ',none:'Без заказа',move:'Перенос',
+    addStore:'Добавить магазин',remove:'Удалить',routeG:'Маршрут в Google Картах',navG:'Google',navW:'Waze',
+    markOff:'Выходной',markVac:'Отпуск',clearMark:'Снять отметку',noVisits:'На этот день нет визитов',weekend:'Выходные',
+    store:'Магазин',lastVisit:'Визит',result:'Итог',amount:'Сумма',when:'Когда',overdue:'просрочен',comment:'Комментарий',
+    language:'Язык',horizon:'График на, рабочих дней',data:'Данные',check:'Проверить базу',saveBackup:'Сохранить копию данных',
+    restore:'Восстановить из копии…',undo:'Вернуть данные до восстановления',editStore:'Магазин',newStore:'Новый магазин',
+    save:'Сохранить',close:'Закрыть',legal:'Юр. название',shopName:'Вывеска',street:'Улица и дом',postal:'Индекс',city:'Город',
+    folder:'Папка',every:'Заказывает каждые',days:'дней',contact:'Контакт',phone:'Телефон',visitForm:'Записать прошлый визит',
+    date:'Дата',note:'Заметка',gmaps:'Открыть в Google Картах',addToPlan:'Поставить в график на этот день',noFolder:'Без папки',
+    all:'Все',due:'Пора ехать',prospects:'Потенциальные',search:'Название, индекс, район, папка',filters:'Фильтры',
+    hist:'История визитов',deleteStore:'Удалить магазин',noStores:'Пока нет магазинов'},
+  de:{plan:'Plan',stores:'Geschäfte',stats:'Statistik',settings:'Einstellungen',today:'heute',week:'Woche',day:'Tag',
+    build:'Erstellen',visits:'Besuche',sum:'Umsatz am Tag',order:'Bestellung',refusal:'Absage',none:'Ohne Bestellung',
+    move:'Verschieben',addStore:'Geschäft hinzufügen',remove:'Entfernen',routeG:'Route in Google Maps',navG:'Google',navW:'Waze',
+    markOff:'Freier Tag',markVac:'Urlaub',clearMark:'Markierung entfernen',noVisits:'Keine Besuche an diesem Tag',
+    weekend:'Wochenende',store:'Geschäft',lastVisit:'Besuch',result:'Ergebnis',amount:'Betrag',when:'Wann',overdue:'überfällig',
+    comment:'Kommentar',language:'Sprache',horizon:'Planung für, Arbeitstage',data:'Daten',check:'Datenprüfung',
+    saveBackup:'Datensicherung speichern',restore:'Aus Sicherung wiederherstellen…',
+    undo:'Stand vor Wiederherstellung zurückholen',editStore:'Geschäft',newStore:'Neues Geschäft',save:'Speichern',
+    close:'Schließen',legal:'Firmenname',shopName:'Filialname',street:'Straße und Nr.',postal:'PLZ',city:'Ort',folder:'Ordner',
+    every:'Bestellt alle',days:'Tage',contact:'Kontakt',phone:'Telefon',visitForm:'Vergangenen Besuch erfassen',date:'Datum',
+    note:'Notiz',gmaps:'In Google Maps öffnen',addToPlan:'Auf diesen Tag einplanen',noFolder:'Ohne Ordner',all:'Alle',
+    due:'Fällig',prospects:'Potenziell',search:'Name, PLZ, Bezirk, Ordner',filters:'Filter',hist:'Besuchsverlauf',
+    deleteStore:'Geschäft löschen',noStores:'Noch keine Geschäfte'}
+};
+function lang(){ return state.lang==='de' ? 'de' : 'ru'; }
+function t(k){ return (I18N[lang()][k] ?? I18N.ru[k] ?? k); }
+function dayTitle(d){
+  return new Intl.DateTimeFormat(lang()==='de'?'de-AT':'ru-RU',{weekday:'short',day:'numeric',month:'short',timeZone:TZ}).format(dateAt(d));
+}
+function weekTitle(mon){
+  const f=new Intl.DateTimeFormat(lang()==='de'?'de-AT':'ru-RU',{day:'numeric',month:'short',timeZone:TZ});
+  return `${f.format(dateAt(mon))} – ${f.format(dateAt(addDays(mon,4)))}`;
+}
+function shortDate(iso){ const [y,m,d]=iso.split('-'); return `${d}.${m}.`; }
+function offOn(day){ return state.offs.find(o=>day>=o.from && day<=o.to) || null; }
+function offLabel(o){ return o.title==='Отпуск' ? t('markVac') : (o.title==='Выходной' ? t('markOff') : o.title); }
+function planDefaultDay(){
+  let d=todayVienna();
+  while(isWeekend(d)) d=addDays(d,1);
+  return d;
+}
+function ensurePlan(day){
+  let p=state.plans.find(x=>x.day===day);
+  if(!p){
+    p={id:newId(), day, kind:'city', isCustom:true, note:'', leaveHome:null, arriveHome:null,
+       anchorMinutes:null, overflowMinutes:0, stops:[]};
+    state.plans.push(p);
+  }
+  return p;
+}
+function setDayMark(day, title){
+  const p=state.plans.find(x=>x.day===day);
+  if(title && p && p.stops.some(s=>s.status)){
+    showAlert('Отметка дня','В этом дне уже есть отмеченные визиты. Сначала снимите их результаты.');
+    return;
+  }
+  state.offs=state.offs.filter(o=>!(o.from===day && o.to===day));
+  if(title) state.offs.push({id:newId(), from:day, to:day, title});
+  if(title && p) state.plans=state.plans.filter(x=>x!==p);
+  persist(); render();
+}
+function gmapsDir(st){
+  if(st.latitude!=null && st.longitude!=null) return `https://www.google.com/maps/dir/?api=1&destination=${st.latitude},${st.longitude}&travelmode=driving`;
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addressLine(st)||storeName(st))}`;
+}
+function wazeUrl(st){
+  if(st.latitude!=null && st.longitude!=null) return `https://waze.com/ul?ll=${st.latitude},${st.longitude}&navigate=yes`;
+  return `https://waze.com/ul?q=${encodeURIComponent(addressLine(st)||storeName(st))}&navigate=yes`;
+}
+
+/* ---- План ---- */
+function planScreenHTML(){
+  if(ui.planView==='week') return planWeekHTML();
+  const day=ui.planDay, today=todayVienna();
+  const plan=state.plans.find(p=>p.day===day);
+  const off=offOn(day);
+  const head=`<header class="header"><h1>${t('plan')}</h1><div style="display:flex;gap:8px;align-items:center">`
+    + `<button class="chip" data-act="plan-view" data-view="week">${t('week')}</button>`
+    + `<button class="chip on" data-act="plan-build">${t('build')}</button></div></header>`;
+  const bar=`<div class="planbar"><button class="navbtn" data-act="plan-shift" data-delta="-1" aria-label="назад">‹</button>`
+    + `<div style="text-align:center"><div class="bold" style="font-size:17px">${esc(dayTitle(day))}</div>`
+    + `<div class="cap">${day===today?t('today'):''}</div></div>`
+    + `<button class="navbtn" data-act="plan-shift" data-delta="1" aria-label="вперёд">›</button></div>`;
+  let body='';
+  if(off){
+    body=`<div class="group" style="margin:8px 16px;text-align:center;padding:30px 16px">`
+      + `<div style="font-size:28px;font-weight:700">${esc(offLabel(off))}</div></div>`
+      + `<div class="group" style="margin:12px 16px"><button class="row-link blue-btn" style="text-align:center" data-act="plan-mark" data-title="">${t('clearMark')}</button></div>`;
+  } else {
+    const stops=plan ? orderedStops(plan) : [];
+    const done=stops.filter(x=>x.status).length;
+    const sum=stops.filter(x=>x.status==='order').reduce((a,x)=>a+(x.amount||0),0);
+    const link = plan && routeLink(plan) ? `<a class="row-link blue-btn" style="text-align:center;display:block" href="${esc(routeLink(plan))}" target="_blank" rel="noopener">${t('routeG')}</a>` : '';
+    const weekend = isWeekend(day) && !stops.length;
+    body = (weekend ? `<div class="empty" style="padding:20px"><p>${t('weekend')}</p></div>` : '')
+      + (stops.length || !weekend ? `<div class="group" style="margin:0 16px">`
+        + `<div class="statrow"><div><div class="cap">${t('visits')}</div><div class="bold" style="font-size:22px">${done} / ${stops.length}</div></div>`
+        + `<div style="text-align:right"><div class="cap">${t('sum')}</div><div class="bold" style="font-size:22px">${fmtMoney(sum)}</div></div></div>`
+        + link + `</div>` : '')
+      + (stops.length ? `<div style="margin:12px 16px 0">${stops.map(x=>stopRowHTML(x,plan)).join('')}</div>`
+        : (weekend ? '' : `<div class="empty" style="padding:20px"><p>${t('noVisits')}</p></div>`))
+      + `<div style="display:flex;gap:10px;justify-content:center;margin:16px;flex-wrap:wrap">`
+      + `<button class="btn-primary" data-act="plan-add" data-day="${day}">${t('addStore')}</button>`
+      + `<button class="btn-plain" data-act="plan-mark" data-title="Выходной">${t('markOff')}</button>`
+      + `<button class="btn-plain" data-act="plan-mark" data-title="Отпуск">${t('markVac')}</button></div>`;
+  }
+  return head + bar + body + `<div style="height:12px"></div>`;
+}
+function stopRowHTML(x, plan){
+  const st=storeMap().get(x.storeId);
+  const name=st ? storeName(st) : '—';
+  const addr=st ? addressLine(st) : '';
+  const comment=st && st.wishes ? `<div class="cap" style="margin-top:4px;white-space:pre-line">${esc(st.wishes)}</div>` : '';
+  const navs=st ? `<div class="navlinks"><a href="${gmapsDir(st)}" target="_blank" rel="noopener">${t('navG')}</a>`
+    + `<a href="${wazeUrl(st)}" target="_blank" rel="noopener">${t('navW')}</a>`
+    + (st.phone ? `<a href="tel:${esc(telDigits(st.phone))}">${esc(st.phone)}</a>` : '') + `</div>` : '';
+  const result = x.status
+    ? `<div class="row-between" style="margin-top:8px"><span>${x.status==='order'
+          ? `<span class="badge order">${t('order')} · ${fmtMoney(x.amount)}</span>`
+          : `<span class="badge none">${x.note==='отказ' ? t('refusal') : t('none')}</span>`}</span>`
+      + `<button class="blue-btn" data-act="plan-reset" data-plan="${plan.id}" data-id="${x.id}">${t('clearMark')}</button></div>`
+    : `<div class="resrow"><input id="amt-${x.id}" class="amt" type="text" inputmode="decimal" value="0">`
+      + `<button class="res-btn green" data-act="plan-res" data-plan="${plan.id}" data-id="${x.id}" data-status="order">${t('order')}</button>`
+      + `<button class="res-btn red" data-act="plan-res" data-plan="${plan.id}" data-id="${x.id}" data-status="refusal">${t('refusal')}</button>`
+      + `<button class="res-btn" data-act="plan-move" data-plan="${plan.id}" data-id="${x.id}">${t('move')}</button></div>`;
+  return `<div class="swipe-wrap">`
+    + `<div class="swipe-del"><button data-act="plan-remove" data-plan="${plan.id}" data-id="${x.id}">${t('remove')}</button></div>`
+    + `<div class="swipe-row"><div class="bold" style="font-size:18px">${esc(name)}</div>`
+    + (addr ? `<div class="sub">${esc(addr)}</div>` : '') + comment + navs + result + `</div></div>`;
+}
+function planWeekHTML(){
+  const mon=weekStart(ui.planDay), today=todayVienna();
+  const head=`<header class="header"><h1>${t('plan')}</h1><div style="display:flex;gap:8px">`
+    + `<button class="chip on" data-act="plan-view" data-view="day">${t('day')}</button>`
+    + `<button class="chip" data-act="plan-build">${t('build')}</button></div></header>`;
+  const bar=`<div class="planbar"><button class="navbtn" data-act="plan-shift" data-delta="-1">‹</button>`
+    + `<div style="text-align:center"><div class="bold">${esc(weekTitle(mon))}</div></div>`
+    + `<button class="navbtn" data-act="plan-shift" data-delta="1">›</button></div>`;
+  const rows=[0,1,2,3,4].map(i=>{
+    const d=addDays(mon,i);
+    const p=state.plans.find(x=>x.day===d);
+    const off=offOn(d);
+    const st=p ? orderedStops(p) : [];
+    const sum=st.filter(x=>x.status==='order').reduce((a,x)=>a+(x.amount||0),0);
+    const right = off ? `<span class="badge off">${esc(offLabel(off))}</span>`
+      : `<span class="cap">${st.length} · ${fmtMoney(sum)}</span>`;
+    return `<button class="row-link" data-act="plan-day" data-day="${d}"><div class="row-between">`
+      + `<span class="bold" style="${d===today?'color:var(--blue)':''}">${esc(dayTitle(d))}</span>${right}</div></button>`;
+  }).join('');
+  return head + bar + `<div class="group" style="margin:12px 16px">${rows}</div>`;
+}
+
+/* ---- Свайп справа налево: удалить из плана ---- */
+let swipeG=null;
+document.addEventListener('pointerdown', e=>{
+  const row=e.target.closest && e.target.closest('.swipe-row');
+  if(!row) return;
+  swipeG={el:row, x:e.clientX, dx:0, open:row.dataset.open==='1'};
+});
+document.addEventListener('pointermove', e=>{
+  if(!swipeG) return;
+  swipeG.dx=e.clientX-swipeG.x;
+  if(Math.abs(swipeG.dx)<6) return;
+  const base=swipeG.open ? -90 : 0;
+  const x=Math.max(-90, Math.min(0, base+swipeG.dx));
+  swipeG.el.style.transform=`translateX(${x}px)`;
+});
+function swipeEnd(){
+  if(!swipeG) return;
+  const g=swipeG; swipeG=null;
+  const x=(g.open ? -90 : 0)+g.dx;
+  const open = x < -40;
+  g.el.dataset.open = open ? '1' : '0';
+  g.el.style.transform = `translateX(${open ? -90 : 0}px)`;
+}
+document.addEventListener('pointerup', swipeEnd);
+document.addEventListener('pointercancel', swipeEnd);
+
+/* ---- Магазины: таблица по папкам ---- */
+function lastVisitOf(s){
+  return s.visits.filter(v=>v.status!=='moved' && v.date).sort((a,b)=>a.date<b.date?1:-1)[0] || null;
+}
+function lastOrderSum(s){ const v=lastVisitOf(s); return v && v.status==='order' ? (v.amount||0) : 0; }
+function tableRow(s, today){
+  const v=lastVisitOf(s);
+  const visit = v ? shortDate(v.date) : '—';
+  let res='—';
+  if(v){
+    if(v.status==='order') res=`<span class="green">${t('order')}</span>`;
+    else res = (v.note||'').startsWith('отказ') ? `<span class="red">${t('refusal')}</span>` : t('none');
+  }
+  const amount = v ? fmtMoney(v.status==='order' ? v.amount : 0) : '—';
+  let when='—';
+  if(!s.isProspect){
+    const d=daysBetween(today, nextDue(s,today));
+    when = d<0 ? `<span class="red">${t('overdue')} ${-d}</span>` : (d===0 ? `<b>${t('today')}</b>` : shortDate(nextDue(s,today)));
+  }
+  return `<tr data-act="edit-store" data-id="${s.id}"><td><div class="bold">${esc(storeName(s))}</div>`
+    + `<div class="cap">${esc(addressLine(s))}</div></td><td>${visit}</td><td>${res}</td><td>${amount}</td><td>${when}</td></tr>`;
+}
+function storeTableHTML(){
+  const today=todayVienna();
+  const showProspects=ui.storeFilter==='prospects';
+  const list=state.stores.filter(s=>listFilter(s,showProspects));
+  if(!list.length) return `<div class="empty" style="padding:32px"><p>${showProspects?'—':t('noStores')}</p></div>`;
+  const groups={};
+  for(const s of list){ const k=s.folder || t('noFolder'); (groups[k]=groups[k]||[]).push(s); }
+  const prio=k=>k==='Вена' ? 0 : (k===t('noFolder') ? 2 : 1);
+  const keys=Object.keys(groups).sort((a,b)=> prio(a)-prio(b) || a.localeCompare(b,'ru'));
+  return keys.map(k=>{
+    const rows=groups[k].sort((a,b)=>storeName(a).localeCompare(storeName(b),'ru'))
+      .map(s=>tableRow(s,today)).join('');
+    const sum=groups[k].reduce((a,s)=>a+lastOrderSum(s),0);
+    return `<div class="section-h">${esc(k)} · ${groups[k].length} · ${fmtMoney(sum)}</div>`
+      + `<div style="margin:0 16px"><table class="tbl"><thead><tr>`
+      + `<th>${t('store')}</th><th>${t('lastVisit')}</th><th>${t('result')}</th><th>${t('amount')}</th><th>${t('when')}</th>`
+      + `</tr></thead><tbody>${rows}</tbody></table></div>`;
+  }).join('');
+}
+function storeListHTML(){ return storeTableHTML(); }
+function storesHTML(){
+  const popUI = ui.popover==='stores' ? popHTML() : '';
+  const header = popUI + `<header class="header"><h1>${t('stores')}</h1>`
+    + `<button class="plus-btn" data-act="pop-toggle" data-pop="stores" aria-label="+">+</button></header>`;
+  if(!state.stores.length){
+    return header + empty(t('noStores'), '', `<button class="btn-primary" data-act="edit-store">${t('addStore')}</button>`
+      + `<button class="btn-plain" data-act="import-open">Вставить список</button>`);
+  }
+  const n=advActiveCount();
+  const fsel=ui.folder!=='all';
+  const chips=`<button class="chip ${fsel?'on':''}" data-act="folder-open">📁${fsel?' '+esc(ui.folder):''}</button>`
+    + `<button class="chip ${n?'on':''}" data-act="adv-open">${t('filters')}${n?` · ${n}`:''}</button>`
+    + [['all',t('all')],['due',t('due')],['prospects',t('prospects')]].map(([id,l])=>
+        `<button class="chip ${ui.storeFilter===id?'on':''}" data-act="store-filter" data-filter="${id}">${l}</button>`).join('');
+  return header
+    + `<div class="search"><input data-input="store-search" placeholder="${t('search')}" value="${esc(ui.storeSearch)}"></div>`
+    + `<div class="chips">${chips}</div>`
+    + `<div id="storeList">${storeTableHTML()}</div>`
+    + `<div class="foot" style="text-align:center;padding:12px"><button class="blue-btn" data-act="check-open">${t('check')}</button></div>`;
+}
+
+/* ---- Карточка магазина ---- */
+function editorHTML(){
+  const d=draft;
+  const st=d.id ? state.stores.find(s=>s.id===d.id) : null;
+  const visits=st ? st.visits.filter(v=>v.status!=='manual').sort((a,b)=>a.date<b.date?1:-1) : [];
+  const statusTxt={order:t('order'), none:t('none'), moved:'→'};
+  const folderOpts=[`<option value="">${t('noFolder')}</option>`]
+    .concat(allFolders().map(f=>`<option value="${esc(f)}" ${d.folder===f?'selected':''}>${esc(f)}</option>`)).join('');
+  return `<div class="sheet-h"><button class="blue-btn" data-act="close-sheet" style="font-weight:400">${t('close')}</button>`
+    + `<span>${d.id?t('editStore'):t('newStore')}</span>`
+    + `<button id="saveBtn" class="blue-btn" data-act="save-store" ${draftValid()?'':'disabled'}>${t('save')}</button></div>`
+    + `<div class="section-h">${t('store')}</div><div class="group" style="margin:0 16px">`
+    + field(t('legal'),'draft.legalName',d.legalName)
+    + field(t('shopName'),'draft.shopName',d.shopName)
+    + field(t('street'),'draft.street',d.street)
+    + field(t('postal'),'draft.postalCode',d.postalCode,{inputmode:'numeric'})
+    + field(t('city'),'draft.city',d.city)
+    + `<div class="field"><label>${t('folder')}</label><select data-model="draft.folder">${folderOpts}</select></div></div>`
+    + `<div class="section-h">${t('every')}</div><div class="group" style="margin:0 16px">`
+    + `<div class="row"><span>${t('every')}</span><div style="display:flex;align-items:center;gap:8px">`
+    + `<input type="number" inputmode="numeric" data-model="draft.interval" data-kind="num" data-min="1" data-max="180" data-sheet="1" value="${d.interval}" `
+    + `style="width:64px;text-align:right;background:var(--card2);border:0;border-radius:8px;padding:6px 8px;font-size:17px;color:inherit;outline:none">`
+    + `<span class="sub">${t('days')}</span></div></div></div>`
+    + (st && st.visits.length>=2 ? `<div class="foot" style="padding-top:6px">Интервал считается по истории визитов.</div>` : '')
+    + `<div class="section-h">${t('comment')}</div><div class="group" style="margin:0 16px">`
+    + `<div class="field" style="align-items:flex-start"><textarea class="note" rows="3" data-model="draft.wishes" data-live>${esc(d.wishes)}</textarea></div></div>`
+    + `<div class="section-h">${t('contact')}</div><div class="group" style="margin:0 16px">`
+    + field(t('contact'),'draft.contact',d.contact) + field(t('phone'),'draft.phone',d.phone,{type:'tel'}) + `</div>`
+    + (st ? `<div class="group" style="margin:16px 16px 0"><a class="row-link blue-btn" style="text-align:center;display:block" href="${mapsUrl(st)}" target="_blank" rel="noopener">${t('gmaps')}</a></div>`
+        + visitFormHTML(st.id)
+        + `<div class="section-h">${t('hist')}</div><div class="group" style="margin:0 16px">`
+        + (visits.length ? visits.map(v=>`<div class="row"><div><div class="bold">${esc(dayTitle(v.date))}</div>`
+            + `<div class="sub">${esc(statusTxt[v.status]||'')}${v.status==='order' ? ' · '+fmtMoney(v.amount) : ''}</div>`
+            + (v.note ? `<div class="cap">${esc(v.note)}</div>` : '') + `</div>`
+            + `<button class="red" data-act="visit-del" data-store="${st.id}" data-id="${v.id}">${t('remove')}</button></div>`).join('')
+          : `<div class="row"><span class="sub">—</span></div>`) + `</div>`
+        + `<div class="group" style="margin:24px 16px 0"><button class="row-link red" style="text-align:center" data-act="delete-store" data-id="${st.id}">${t('deleteStore')}</button></div>`
+      : '');
+}
+function visitFormHTML(id){
+  return `<div class="section-h">${t('visitForm')}</div><div class="group" style="margin:0 16px">`
+    + `<div class="field"><label>${t('date')}</label><input type="date" data-model="vf.date" data-kind="date" value="${vf.date}"></div>`
+    + `<div class="field"><label>${t('result')}</label><select data-model="vf.status" data-sheet="1">`
+    + `<option value="order" ${vf.status==='order'?'selected':''}>${t('order')}</option>`
+    + `<option value="none" ${vf.status==='none'?'selected':''}>${t('none')}</option>`
+    + `<option value="refusal" ${vf.status==='refusal'?'selected':''}>${t('refusal')}</option></select></div>`
+    + `<div class="field"><label>${t('amount')}, €</label><input type="text" inputmode="decimal" data-model="vf.amount" data-live value="${esc(vf.amount||'0')}"></div>`
+    + `<div class="field"><label>${t('note')}</label><input type="text" data-model="vf.note" data-live value="${esc(vf.note)}"></div>`
+    + `<div class="row"><button class="blue-btn bold" data-act="visit-add" data-store="${id}">${t('save')}</button></div></div>`
+    + `<div class="section-h">${t('addToPlan')}</div><div class="group" style="margin:0 16px">`
+    + `<div class="field"><label>${t('date')}</label><input type="date" data-model="sf.day" data-kind="date" value="${sf.day}"></div>`
+    + `<div class="row"><button class="blue-btn bold" data-act="store-to-day" data-store="${id}">${t('addToPlan')}</button></div></div>`;
+}
+
+/* ---- Настройки ---- */
+function settingsHTML(){
+  const p=state.profile;
+  const lastB = state.lastBackup ? shortDate(state.lastBackup.slice(0,10)) : '—';
+  const stale = !state.lastBackup || (Date.now()-Date.parse(state.lastBackup))/864e5 > 7;
+  const seg=(cur)=>`<div class="seg" style="margin:8px">`
+    + `<button class="${cur==='ru'?'on':''}" data-act="lang-set" data-lang="ru">Русский</button>`
+    + `<button class="${cur==='de'?'on':''}" data-act="lang-set" data-lang="de">Deutsch</button></div>`;
+  return `<header class="header"><h1>${t('settings')}</h1></header>`
+    + `<div class="section-h">${t('language')}</div><div class="group" style="margin:0 16px">${seg(lang())}</div>`
+    + `<div class="section-h">${t('horizon')}</div><div class="group" style="margin:0 16px"><div class="row"><span>${t('horizon')}</span>`
+    + `<input type="number" inputmode="numeric" data-model="profile.horizonWorkdays" data-kind="num" data-min="5" data-max="20" value="${p.horizonWorkdays}" `
+    + `style="width:64px;text-align:right;background:var(--card2);border:0;border-radius:8px;padding:6px 8px;font-size:17px;color:inherit;outline:none"></div></div>`
+    + `<div class="section-h">${t('data')}</div><div class="group" style="margin:0 16px">`
+    + `<div class="row"><span>${t('saveBackup')}</span><span class="sub">${lastB}</span></div>`
+    + (stale ? `<div class="foot" style="padding:8px 16px;color:var(--orange)">Копия старше недели или её не было. Сохраните копию.</div>` : '')
+    + `<button class="row-link blue-btn bold" data-act="backup-save">${t('saveBackup')}</button>`
+    + `<button class="row-link blue-btn" data-act="backup-restore">${t('restore')}</button>`
+    + (localStorage.getItem(KEY+'.before') ? `<button class="row-link red" data-act="restore-undo">${t('undo')}</button>` : '')
+    + `<button class="row-link blue-btn" data-act="check-open">${t('check')}</button></div>`
+    + `<div class="foot" style="padding-top:8px">Копия — один файл со всеми данными. Восстановление заменяет данные, но прежние сохраняются, и их можно вернуть.</div>`;
+}
+
+/* ---- Вкладки и общий рендер ---- */
+function tabsHTML(){
+  const badge=n=>n>0 ? `<span class="tbadge">${n>999?'999+':n}</span>` : '';
+  const tabs=[
+    ['plan', t('plan'), todayRemaining()],
+    ['stores', t('stores'), overdueClients()],
+    ['stats', t('stats'), 0],
+    ['settings', t('settings'), 0]
+  ];
+  const icon={plan:ICONS.schedule, stores:ICONS.stores, stats:ICONS.stats, settings:ICONS.settings};
+  return tabs.map(([id,label,n])=>
+    `<button class="tab ${ui.tab===id?'on':''}" data-act="tab" data-tab="${id}">${icon[id]}<span>${label}${badge(n)}</span></button>`
+  ).join('');
+}
+function render(){
+  const html = ui.tab==='stores' ? storesHTML()
+    : ui.tab==='stats' ? statsHTML()
+    : ui.tab==='settings' ? settingsHTML()
+    : planScreenHTML();
+  $('#content').innerHTML = html;
+  $('#tabbar').innerHTML = tabsHTML();
+  renderSelectBar();
+}
+
+/* ---- Интервал по истории визитов ---- */
+function recomputeLast(st){
+  const vs=st.visits.filter(v=>v.status!=='moved' && v.date).sort((a,b)=>a.date<b.date?-1:1);
+  st.lastVisit = vs.length ? vs[vs.length-1].date : null;
+  const gaps=[];
+  for(let i=1;i<vs.length;i++){ const g=daysBetween(vs[i-1].date, vs[i].date); if(g>0) gaps.push(g); }
+  if(gaps.length){
+    const sorted=gaps.slice().sort((a,b)=>a-b);
+    st.orderEveryDays = Math.min(60, Math.max(7, sorted[Math.floor(sorted.length/2)]));
+  }
+}
+
+/* ---- Дом: Эйлен-Грэй-Гассе, 1220 Вена (один раз для существующих данных) ---- */
+async function geocodeHome(){
+  const p=state.profile;
+  const c=await geocode(p.homeStreet, p.homePostalCode, p.homeCity);
+  if(c){ p.homeLatitude=c.lat; p.homeLongitude=c.lng; p.homeGeo=true; persist(); render(); }
+}
+if(!state.profile.homeMigrated){
+  Object.assign(state.profile, {homeStreet:'Eileen-Gray-Gasse', homePostalCode:'1220', homeCity:'Wien', homeMigrated:true});
+  persist();
+}
+ui.tab='plan';
+ui.planDay=planDefaultDay();
+ui.planView='day';
+if(!state.profile.homeGeo) geocodeHome();
+
+/* ---- Действия новых экранов ---- */
+Object.assign(ACTS, {
+  tab(el){ ui.tab=el.dataset.tab; ui.select=false; ui.selected=new Set(); render(); $('#content').scrollTop=0; },
+  'plan-shift'(el){ const k=ui.planView==='week' ? 7 : 1; ui.planDay=addDays(ui.planDay, Number(el.dataset.delta)*k); render(); },
+  'plan-view'(el){ ui.planView=el.dataset.view; render(); },
+  'plan-day'(el){ ui.planDay=el.dataset.day; ui.planView='day'; render(); },
+  'plan-build'(){ openSheet(buildSheetHTML); },
+  'plan-mark'(el){ setDayMark(ui.planDay, el.dataset.title || null); },
+  'plan-add'(el){ openStorePicker(ensurePlan(el.dataset.day)); },
+  'plan-res'(el){
+    const plan=planById(el.dataset.plan);
+    const stop=plan && plan.stops.find(x=>x.id===el.dataset.id);
+    if(!stop) return;
+    const status=el.dataset.status;
+    const raw=(document.getElementById('amt-'+stop.id)||{}).value||'0';
+    if(status==='order' && parseMoney(raw)<=0){ showAlert('Визит','Введите сумму заказа или выберите «Отказ».'); return; }
+    setStopResult(plan, stop, {status: status==='refusal' ? 'none' : status, amount: raw, note: status==='refusal' ? 'отказ' : ''});
+    render();
+  },
+  'plan-reset'(el){
+    const plan=planById(el.dataset.plan);
+    const stop=plan && plan.stops.find(x=>x.id===el.dataset.id);
+    if(stop){ setStopResult(plan, stop, {status:null}); render(); }
+  },
+  'plan-move'(el){ openMoveSheet(el.dataset.plan, el.dataset.id); },
+  'plan-remove'(el){
+    const plan=planById(el.dataset.plan);
+    if(!plan) return;
+    const x=plan.stops.find(q=>q.id===el.dataset.id);
+    if(x){
+      const store=storeMap().get(x.storeId);
+      if(store){ store.visits=store.visits.filter(v=>v.stopId!==x.id); recomputeLast(store); }
+    }
+    plan.stops=plan.stops.filter(q=>q.id!==el.dataset.id);
+    reindex(plan);
+    plan.isCustom=true;
+    if(plan.stops.length) applyPlan(plan,false);
+    else state.plans=state.plans.filter(q=>q!==plan);
+    persist(); render();
+  },
+  'lang-set'(el){ state.lang=el.dataset.lang; persist(); render(); },
+  'check-open'(){
+    openSheet(()=>`<div class="sheet-h"><span></span><span>${t('check')}</span>`
+      + `<button class="blue-btn" data-act="close-sheet" style="font-weight:400">${t('close')}</button></div>` + attentionHTML());
+  }
+});
 
 document.addEventListener('click', e=>{
   const el = e.target.closest && e.target.closest('[data-act]');
