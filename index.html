@@ -367,7 +367,7 @@ class RoutePlanner {
   }
 
   demands(store, horizonDay, today){
-    let due=nextDue(store,today), seq=0; const pts=[]; const limit=addDays(horizonDay,1);
+    let due=nextDue(store,today), seq=0; if(due<today) due=today; const pts=[]; const limit=addDays(horizonDay,1);
     while(due<=limit && seq<6){
       pts.push({
         id:`${store.id}#${seq}`, storeId:store.id, name:storeName(store), city:store.city||'', folder:store.folder||'',
@@ -3264,6 +3264,260 @@ Object.assign(ACTS, {
       + `<button class="blue-btn" data-act="close-sheet" style="font-weight:400">${t('close')}</button></div>` + attentionHTML());
   }
 });
+
+
+/* ==================================================================
+   ПЛАНИРОВЩИК v2: дополнение ручных дней, цель 9 магазинов, «по пути»
+   Переопределяет методы RoutePlanner и функции сборки графика.
+   ================================================================== */
+RoutePlanner.prototype.isEligible = function(point, day, workdays, today, skipArea){
+  if(!skipArea && !this.areaOkDay(point, day)) return false;
+  if(point.due>today){
+    const earliest=addDays(point.due,-3), latest=addDays(point.due,1);
+    if(day<earliest || day>latest) return false;
+  }
+  if(point.prefDays.length){
+    const wd=mondayIndex(day);
+    if(!point.prefDays.includes(wd)){
+      const remains=workdays.some(w=> w>=day && point.prefDays.includes(mondayIndex(w)));
+      const overdue=point.due<day;
+      if(remains && !overdue) return false;
+    }
+  }
+  return true;
+};
+/* Магазин лежит примерно на пути от дома к центру папки (коридор до 8 км) */
+RoutePlanner.prototype.onWay = function(p, folder, pool){
+  if(!hasXY(p)) return false;
+  const members=pool.filter(q=>(q.folder||'')===(folder||'') && hasXY(q));
+  if(!members.length) return false;
+  const H=this.home;
+  const C={lat:members.reduce((a,q)=>a+q.lat,0)/members.length, lng:members.reduce((a,q)=>a+q.lng,0)/members.length};
+  const k=Math.cos(H.lat*Math.PI/180);
+  const xy=q=>({x:(q.lng-H.lng)*k*111320, y:(q.lat-H.lat)*110574});
+  const B=xy(C), P=xy(p);
+  const len2=(B.x*B.x+B.y*B.y) || 1;
+  const t=Math.max(0, Math.min(1, (P.x*B.x+P.y*B.y)/len2));
+  const off=Math.hypot(P.x-t*B.x, P.y-t*B.y);
+  return off<=8000 && t>0.15 && t<=1.0;
+};
+RoutePlanner.prototype.pickCluster = function(eligible, day, extra){
+  extra=extra||[];
+  const base=eligible.length ? eligible : extra;
+  const sorted=base.slice().sort((a,b)=>this.earlier(a,b));
+  const wd=mondayIndex(day);
+  const preferred=sorted.filter(p=>p.prefDays.includes(wd));
+  const anchor=preferred[0]||sorted[0];
+  const cands=sorted.filter(o=>o.id!==anchor.id && o.isVienna===anchor.isVienna && (anchor.isVienna || dist(anchor,o)<=80000))
+    .concat(extra.filter(o=>o.id!==anchor.id && !sorted.includes(o)));
+  const picked=[anchor];
+  while(picked.length<this.target && cands.length){
+    for(let i=cands.length-1;i>=0;i--){ if(picked.some(q=>q.storeId===cands[i].storeId)) cands.splice(i,1); }
+    let bi=-1, bs=Infinity;
+    cands.forEach((c,i)=>{
+      const trial=this.layout(picked.concat([c]),null);
+      if(trial.overflow>0) return;
+      const overdue=Math.max(0, daysBetween(c.due, day));
+      const score=trial.cost + 30*overdue;
+      if(score<bs){ bs=score; bi=i; }
+    });
+    if(bi<0) break;
+    picked.push(cands.splice(bi,1)[0]);
+  }
+  return picked;
+};
+/* Дополняет день подходящими магазинами до цели, не трогая уже стоящие */
+RoutePlanner.prototype.fillDay = function(entry, candidates){
+  const pts=entry.points.slice();
+  let added=0;
+  for(const c of candidates.slice().sort((a,b)=>this.earlier(a,b))){
+    if(pts.length>=this.target) break;
+    if(pts.some(q=>q.storeId===c.storeId)) continue;
+    this.endNow=this.endFor(entry.day);
+    const trial=this.layout(pts.concat([c]),null);
+    if(trial.overflow>0) continue;
+    pts.push(c); added++;
+  }
+  if(!added) return null;
+  this.endNow=this.endFor(entry.day);
+  const route=this.layout(pts,null);
+  return {day:entry.day, route, points:this.reorder(pts,route)};
+};
+RoutePlanner.prototype.make = function(stores, blockedDays, existingVisits, today, openPlans){
+  this.endNow=this.end;
+  const workdays=this.workdays(today);
+  const horizonDay=workdays[workdays.length-1]||today;
+  const openDays=workdays.filter(d=>!blockedDays.has(d));
+  const skipped=[];
+  let pool=this.buildPool(stores, horizonDay, today, skipped);
+  const fixed=(openPlans||[]).map(o=>({day:o.day, route:o.route, points:o.points}));
+  const fixedStores=new Set(fixed.flatMap(f=>f.points.map(p=>p.storeId)));
+  pool=pool.filter(p=>!fixedStores.has(p.storeId));
+  const impossible=pool.filter(pt=>this.layout([pt],null).overflow>0);
+  for(const pt of impossible){
+    skipped.push({id:pt.id, storeId:pt.storeId, name:pt.name,
+      reason:`Даже один визит с дорогой не укладывается с ${clock(this.start)} до ${clock(this.end)}.`});
+  }
+  const impIds=new Set(impossible.map(x=>x.id));
+  pool=pool.filter(x=>!impIds.has(x.id));
+  this.consume(pool, existingVisits);
+
+  const planned=fixed.slice();
+  for(const day of openDays){
+    this.endNow=this.endFor(day);
+    const rule=this.ruleFor(day);
+    const eligible=pool.filter(p=>this.isEligible(p,day,workdays,today));
+    let extra=[];
+    if(rule && rule.mode==='folder' && eligible.length<this.target){
+      extra=pool.filter(p=>(p.folder||'')!==(rule.folder||'') && !eligible.includes(p)
+        && this.isEligible(p,day,workdays,today,true) && this.onWay(p, rule.folder, pool));
+    }
+    if(!eligible.length && !extra.length) continue;
+    const cluster=this.pickCluster(eligible, day, extra);
+    const fitted=this.fit(cluster);
+    if(!fitted.points.length){
+      const survivor=cluster.slice().sort((a,b)=>this.earlier(a,b))[0];
+      if(survivor && this.layout([survivor],null).overflow>0){
+        pool=pool.filter(x=>x.id!==survivor.id);
+        skipped.push({id:survivor.id, storeId:survivor.storeId, name:survivor.name,
+          reason:'Дорога не укладывается в рабочий день.'});
+      }
+      continue;
+    }
+    const kept=new Set(fitted.points.map(p=>p.id));
+    pool=pool.filter(x=>!kept.has(x.id));
+    planned.push({day, route:fitted.route, points:fitted.points});
+  }
+
+  /* Дополняем все дни (новые и ручные) до цели */
+  for(let i=0;i<planned.length;i++){
+    const entry=planned[i];
+    this.endNow=this.endFor(entry.day);
+    const rule=this.ruleFor(entry.day);
+    let cands;
+    if(rule && rule.mode==='folder'){
+      cands=pool.filter(p=>this.isEligible(p,entry.day,workdays,today,true) &&
+        (((p.folder||'')===(rule.folder||'')) ? this.isEligible(p,entry.day,workdays,today) : this.onWay(p, rule.folder, pool)));
+    } else {
+      cands=pool.filter(p=>this.isEligible(p,entry.day,workdays,today));
+    }
+    const res=this.fillDay(entry, cands);
+    if(res){
+      planned[i]=res;
+      const used=new Set(res.points.map(p=>p.id));
+      pool=pool.filter(p=>!used.has(p.id));
+    }
+  }
+
+  for(const point of pool.slice().sort((a,b)=>this.earlier(a,b))){
+    let best=null, bestInc=Infinity, bestIdx=-1;
+    for(let i=0;i<planned.length;i++){
+      const day=planned[i].day;
+      if(!this.isEligible(point,day,workdays,today)) continue;
+      if(planned[i].points.some(q=>q.storeId===point.storeId)) continue;
+      const combined=planned[i].points.slice();
+      if(combined.length>=this.target) continue;
+      const anchor=combined[0];
+      if(anchor){
+        if(point.isVienna!==anchor.isVienna) continue;
+        if(!point.isVienna && dist(anchor,point)>80000) continue;
+      }
+      combined.push(point);
+      this.endNow=this.endFor(day);
+      const routed=this.layout(combined,null);
+      if(routed.overflow>0) continue;
+      const inc=routed.cost-planned[i].route.cost;
+      if(inc<bestInc){ bestInc=inc; bestIdx=i; best={day, route:routed, points:this.reorder(combined,routed)}; }
+    }
+    if(best){ planned[bestIdx]=best; pool=pool.filter(x=>x.id!==point.id); }
+  }
+
+  for(const point of pool){
+    skipped.push({id:point.id, storeId:point.storeId, name:point.name, reason:this.reasonFor(point, workdays, today)});
+  }
+  planned.sort((a,b)=> a.day<b.day?-1:(a.day>b.day?1:0));
+  return {days:planned, skipped:uniqueSkipped(skipped)};
+};
+
+/* Сборка: ручные дни не сносятся, а дополняются. Пустые ручные дни удаляются. */
+function rebuildSchedule(replaceCustom){
+  const today=todayVienna();
+  state.plans=state.plans.filter(p=> !(p.day>=today && (replaceCustom || !p.isCustom)));
+  state.plans=state.plans.filter(p=> !(p.day>=today && p.stops.length===0));
+  const kept=state.plans.filter(p=>p.day>=today);
+  const off=offDays();
+  const blocked=new Set([...kept.map(p=>p.day), ...off]);
+  const existing=[];
+  for(const p of kept) for(const s of p.stops) if(s.storeId) existing.push({storeId:s.storeId, day:p.day});
+  const stMap=storeMap();
+  const openPlans=kept.filter(p=>p.isCustom && p.stops.length && !off.has(p.day)).map(p=>{
+    const planner=plannerFor(p.day);
+    const points=orderedStops(p).map(s=>pointFromStop(s, stMap.get(s.storeId), p.day));
+    const route=planner.layout(points, p.anchorMinutes);
+    return {day:p.day, points, route};
+  });
+  const drafted=new RoutePlanner(state.profile, state.dayRules).make(state.stores, blocked, existing, today, openPlans);
+  for(const item of drafted.days){
+    const plan=kept.find(p=>p.day===item.day);
+    if(plan){
+      const byStore=new Map(plan.stops.map(s=>[s.storeId, s]));
+      const stops=[];
+      for(const pt of item.points){
+        let st=byStore.get(pt.storeId);
+        if(!st){
+          const store=stMap.get(pt.storeId);
+          st={id:newId(), storeId:pt.storeId, position:0, arrival:0, departure:0, travelMinutes:0, walk:false,
+            plannedMinutes:store?store.visitMinutes:40, status:null, amount:0, note:''};
+        }
+        stops.push(st);
+      }
+      plan.stops.filter(s=>s.status && !stops.includes(s)).forEach(s=>stops.push(s));
+      stops.forEach((s,i)=>{ s.position=i; });
+      plan.stops=stops;
+      plan.isCustom=true;
+      applyPlan(plan,false);
+      continue;
+    }
+    state.plans.push({
+      id:newId(), day:item.day, kind:item.route.kind, isCustom:false, note:'',
+      leaveHome:item.route.leaveHome, arriveHome:item.route.arriveHome,
+      anchorMinutes:null, overflowMinutes:item.route.overflow,
+      stops:item.route.stops.map((s,i)=>({
+        id:newId(), storeId:s.storeId, position:i, arrival:s.arrival, departure:s.departure,
+        travelMinutes:s.travelMinutes, walk:s.walk, plannedMinutes:s.visitMinutes,
+        status:null, amount:0, note:''
+      }))
+    });
+  }
+  persist();
+  return drafted;
+}
+
+async function buildSchedule(replace){
+  closeSheet();
+  const missing=state.stores.filter(s=>s.isActive && !s.isProspect && (s.latitude==null || s.longitude==null));
+  if(missing.length) await geocodeList(missing);
+  const stillMissing=state.stores.filter(s=>s.isActive && !s.isProspect && (s.latitude==null || s.longitude==null)).length;
+  const res=rebuildSchedule(replace);
+  ui.dayId=null; ui.tab='plan'; ui.planView='day';
+  render();
+  const target=state.profile.targetVisits;
+  const visits=res.days.reduce((a,d)=>a+d.points.length,0);
+  const short=res.days.filter(d=>d.points.length<target).length;
+  const lines=[];
+  if(!res.days.length){ lines.push('Не получилось составить график.'); lines.push(reasonSummary(res.skipped)); }
+  else lines.push(`Дней: ${res.days.length}, визитов: ${visits}.`);
+  if(short) lines.push(`Дней меньше ${target} магазинов: ${short}. Для папок с нехваткой добраны магазины по пути.`);
+  if(stillMissing) lines.push(`Без точки на карте: ${stillMissing}.`);
+  showAlert('График', lines.join('\n'));
+}
+
+/* Цель 9 магазинов в день (один раз для существующих данных) */
+if(!state.profile.target9){
+  state.profile.targetVisits=9;
+  state.profile.target9=true;
+  persist();
+}
 
 document.addEventListener('click', e=>{
   const el = e.target.closest && e.target.closest('[data-act]');
