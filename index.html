@@ -111,6 +111,7 @@ input.switch:checked::after{transform:translateX(20px)}
 .tbl td{padding:8px 6px;border-bottom:.5px solid var(--sep);vertical-align:top}
 .tbl tbody tr{cursor:pointer}
 .tbl tr:last-child td{border-bottom:0}
+.handle{position:absolute;right:6px;top:8px;font-size:24px;line-height:1;color:var(--sec);padding:6px 10px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .seg{display:flex;background:var(--card2);border-radius:9px;padding:2px;margin:4px 16px 10px}
 .seg button{flex:1;padding:6px;border-radius:7px;font-size:15px;color:var(--label)}
 .seg button.on{background:#636366}
@@ -2925,7 +2926,8 @@ function stopRowHTML(x, plan){
       + `<button class="res-btn" data-act="plan-move" data-plan="${plan.id}" data-id="${x.id}">${t('move')}</button></div>`;
   return `<div class="swipe-wrap">`
     + `<div class="swipe-del"><button data-act="plan-remove" data-plan="${plan.id}" data-id="${x.id}">${t('remove')}</button></div>`
-    + `<div class="swipe-row"><div class="bold" style="font-size:18px">${esc(name)}</div>`
+    + `<div class="swipe-row"><span class="handle" data-drag="${x.id}" data-plan="${plan.id}" aria-label="перетащить">≡</span>`
+    + `<div class="bold" style="font-size:18px;padding-right:30px">${esc(name)}</div>`
     + (addr ? `<div class="sub">${esc(addr)}</div>` : '') + comment + navs + result + `</div></div>`;
 }
 function planWeekHTML(){
@@ -2953,6 +2955,7 @@ function planWeekHTML(){
 /* ---- Свайп справа налево: удалить из плана ---- */
 let swipeG=null;
 document.addEventListener('pointerdown', e=>{
+  if(e.target.closest && e.target.closest('[data-drag]')) return;
   const row=e.target.closest && e.target.closest('.swipe-row');
   if(!row) return;
   swipeG={el:row, x:e.clientX, dx:0, open:row.dataset.open==='1'};
@@ -2975,6 +2978,54 @@ function swipeEnd(){
 }
 document.addEventListener('pointerup', swipeEnd);
 document.addEventListener('pointercancel', swipeEnd);
+
+/* ---- Перетаскивание магазинов в плане дня: зажать ≡ и тянуть ---- */
+let dragG=null;
+document.addEventListener('pointerdown', e=>{
+  const h=e.target.closest && e.target.closest('[data-drag]');
+  if(!h) return;
+  e.preventDefault();
+  const wrap=h.closest('.swipe-wrap');
+  if(!wrap) return;
+  dragG={id:h.dataset.drag, plan:h.dataset.plan, wrap, list:wrap.parentElement, y:e.clientY, dy:0};
+  wrap.style.transition='none';
+  wrap.style.zIndex='5';
+  wrap.style.boxShadow='0 12px 28px rgba(0,0,0,.55)';
+  wrap.style.opacity='0.95';
+}, {passive:false});
+document.addEventListener('pointermove', e=>{
+  if(!dragG) return;
+  dragG.dy=e.clientY-dragG.y;
+  dragG.wrap.style.transform=`translateY(${dragG.dy}px)`;
+});
+function dragEnd(){
+  if(!dragG) return;
+  const g=dragG; dragG=null;
+  const wraps=[...g.list.querySelectorAll(':scope > .swipe-wrap')];
+  const center=el=>{ const r=el.getBoundingClientRect(); return (r.top+r.bottom)/2; };
+  const mine=center(g.wrap);
+  let target=0;
+  wraps.forEach(w=>{ if(w!==g.wrap && center(w)<mine) target++; });
+  const plan=planById(g.plan);
+  if(plan){
+    const ord=orderedStops(plan);
+    const from=ord.findIndex(x=>x.id===g.id);
+    if(from>=0){
+      const [item]=ord.splice(from,1);
+      ord.splice(Math.max(0,Math.min(target,ord.length)),0,item);
+      ord.forEach((x,i)=>{ x.position=i; });
+      if(target!==from){
+        plan.isCustom=true;
+        applyPlan(plan,false);
+        persist();
+      }
+    }
+  }
+  g.wrap.style.transform='';
+  render();
+}
+document.addEventListener('pointerup', dragEnd);
+document.addEventListener('pointercancel', dragEnd);
 
 /* ---- Магазины: таблица по папкам ---- */
 function lastVisitOf(s){
