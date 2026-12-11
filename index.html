@@ -209,9 +209,16 @@ function regionMatch(region, city){
   return false;
 }
 /* Правило дня: auto | vienna | near | region */
+/* Магазин относится к папке: по названию папки, по городу (Graz ↔ Грац) или для «Вена» — по индексу */
+function folderMatch(p, f){
+  if(!f) return false;
+  if((p.folder||'')===f) return true;
+  if(f==='Вена' && p.isVienna) return true;
+  return regionMatch(f, p.city||'');
+}
 function areaOk(point, rule){
   if(!rule || !rule.mode || rule.mode==='auto') return true;
-  if(rule.mode==='folder') return (point.folder||'')===(rule.folder||'');
+  if(rule.mode==='folder') return folderMatch(point, rule.folder);
   if(rule.mode==='vienna') return !!point.isVienna;
   if(rule.mode==='near') return !point.isVienna && hasXY(point) && dist(VIENNA_C, point) <= NEAR_KM*1000;
   if(rule.mode==='region') return !rule.region || regionMatch(rule.region, point.city||'');
@@ -3304,7 +3311,7 @@ RoutePlanner.prototype.isEligible = function(point, day, workdays, today, skipAr
 /* Магазин лежит примерно на пути от дома к центру папки (коридор до 8 км) */
 RoutePlanner.prototype.onWay = function(p, folder, pool){
   if(!hasXY(p)) return false;
-  const members=pool.filter(q=>(q.folder||'')===(folder||'') && hasXY(q));
+  const members=pool.filter(q=>folderMatch(q, folder) && hasXY(q));
   if(!members.length) return false;
   const H=this.home;
   const C={lat:members.reduce((a,q)=>a+q.lat,0)/members.length, lng:members.reduce((a,q)=>a+q.lng,0)/members.length};
@@ -3384,7 +3391,7 @@ RoutePlanner.prototype.make = function(stores, blockedDays, existingVisits, toda
     const eligible=pool.filter(p=>this.isEligible(p,day,workdays,today));
     let extra=[];
     if(rule && rule.mode==='folder' && eligible.length<this.target){
-      extra=pool.filter(p=>(p.folder||'')!==(rule.folder||'') && !eligible.includes(p)
+      extra=pool.filter(p=>!folderMatch(p, rule.folder) && !eligible.includes(p)
         && this.isEligible(p,day,workdays,today,true) && this.onWay(p, rule.folder, pool));
     }
     if(!eligible.length && !extra.length) continue;
@@ -3412,7 +3419,7 @@ RoutePlanner.prototype.make = function(stores, blockedDays, existingVisits, toda
     let cands;
     if(rule && rule.mode==='folder'){
       cands=pool.filter(p=>this.isEligible(p,entry.day,workdays,today,true) &&
-        (((p.folder||'')===(rule.folder||'')) ? this.isEligible(p,entry.day,workdays,today) : this.onWay(p, rule.folder, pool)));
+        (folderMatch(p, rule.folder) ? this.isEligible(p,entry.day,workdays,today) : this.onWay(p, rule.folder, pool)));
     } else {
       cands=pool.filter(p=>this.isEligible(p,entry.day,workdays,today));
     }
@@ -3524,6 +3531,15 @@ async function buildSchedule(replace){
   else lines.push(`Дней: ${res.days.length}, визитов: ${visits}.`);
   if(short) lines.push(`Дней меньше ${target} магазинов: ${short}. Для папок с нехваткой добраны магазины по пути.`);
   if(stillMissing) lines.push(`Без точки на карте: ${stillMissing}.`);
+  const seen=new Set();
+  for(const r of Object.values(state.dayRules||{})){
+    if(r.mode!=='folder' || seen.has(r.folder)) continue;
+    seen.add(r.folder);
+    const members=state.stores.filter(x=>x.isActive && !x.isProspect && folderMatch(
+      {folder:x.folder, isVienna:isInVienna(x), city:x.city}, r.folder));
+    const withXY=members.filter(x=>x.latitude!=null);
+    lines.push(`Папка «${r.folder}»: магазинов ${members.length}, с точкой на карте ${withXY.length}.`);
+  }
   showAlert('График', lines.join('\n'));
 }
 
