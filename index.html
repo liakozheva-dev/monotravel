@@ -112,6 +112,7 @@ input.switch:checked::after{transform:translateX(20px)}
 .tbl tbody tr{cursor:pointer}
 .tbl tr:last-child td{border-bottom:0}
 .handle{position:absolute;right:6px;top:8px;font-size:24px;line-height:1;color:var(--sec);padding:6px 10px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.tabbar::after{content:"";position:absolute;left:0;right:0;top:100%;height:400px;background:rgba(28,28,30,.85)}
 .seg{display:flex;background:var(--card2);border-radius:9px;padding:2px;margin:4px 16px 10px}
 .seg button{flex:1;padding:6px;border-radius:7px;font-size:15px;color:var(--label)}
 .seg button.on{background:#636366}
@@ -2422,6 +2423,7 @@ function rootObj(path){
     : root==='nf' ? nf
     : root==='vf' ? vf
     : root==='bdr' ? bdr
+    : root==='adh' ? adh
     : root==='rp' ? rp
     : root==='sf' ? sf
     : root==='plan' ? currentPlan()
@@ -3774,6 +3776,111 @@ document.addEventListener('focusout', e=>{
   }
 });
 
+
+/* ==================================================================
+   Версия 28: адрес, которого нет в списке магазинов
+   ================================================================== */
+const adh = {name:'', street:'', postalCode:'', city:'Wien', save:true, planId:null};
+
+function openStorePicker(plan, opts){
+  opts=opts||{};
+  const act=opts.act||'add-store', title=opts.title||'Добавить', stopId=opts.stopId||'';
+  const rows=(q)=>{
+    const used=new Set(plan.stops.map(x=>x.storeId));
+    const qq=(q||'').trim().toLowerCase();
+    const list=state.stores.filter(x=>x.isActive && !used.has(x.id) &&
+      (!qq || [x.legalName,x.shopName,x.city,x.street,x.postalCode,x.district,x.folder].join(' ').toLowerCase().includes(qq)));
+    if(!list.length) return `<div class="row"><span class="sub">Нет подходящих магазинов</span></div>`;
+    return list.map(x=>`<button class="row-link" data-act="${act}" data-plan="${plan.id}" data-stop="${stopId}" data-store="${x.id}">`
+      + `<div>${esc(storeName(x))}</div><div class="cap">${esc(addressLine(x))}${x.district?' · район '+esc(x.district):''}${x.folder?' · 📁 '+esc(x.folder):''}</div></button>`).join('');
+  };
+  openSheet(()=>`<div class="sheet-h"><span></span><span>${esc(title)}</span>`
+    + `<button class="blue-btn" data-act="close-sheet" style="font-weight:400">${t('close')}</button></div>`
+    + `<div class="search" style="margin-top:12px"><input data-input="picker" placeholder="Название, индекс, район, папка"></div>`
+    + `<div class="group" id="pickerList" style="margin-bottom:12px">${rows('')}</div>`
+    + (act==='add-store'
+      ? `<div class="group" style="margin:0 16px 16px"><button class="row-link blue-btn bold" style="text-align:center" data-act="adhoc-open" data-plan="${plan.id}">+ Адрес, которого нет в списке</button></div>`
+      : ''));
+  sheetCtx.onInput=(v)=>{ const el=document.getElementById('pickerList'); if(el) el.innerHTML=rows(v); };
+}
+
+function openAdhocSheet(planId){
+  Object.assign(adh, {name:'', street:'', postalCode:'', city:'Wien', save:true, planId});
+  openSheet(()=>`<div class="sheet-h"><button class="blue-btn" data-act="close-sheet" style="font-weight:400">${t('close')}</button>`
+    + `<span>Новый адрес</span><span></span></div>`
+    + `<div class="group" style="margin:12px 16px">`
+    + field('Название (необязательно)','adh.name',adh.name)
+    + field('Улица и дом','adh.street',adh.street)
+    + field('Индекс','adh.postalCode',adh.postalCode,{inputmode:'numeric'})
+    + field('Город','adh.city',adh.city) + `</div>`
+    + `<div class="group" style="margin:0 16px"><div class="row"><span>Сохранить в список магазинов</span>`
+    + `<input type="checkbox" class="switch" data-model="adh.save" data-kind="bool" ${adh.save?'checked':''}></div></div>`
+    + `<div class="foot" style="padding-top:8px">Без сохранения адрес останется только в этом дне. Его можно сохранить позже кнопкой в строке магазина.</div>`
+    + `<div class="group" style="margin:16px"><button class="row-link blue-btn bold" style="text-align:center" data-act="adhoc-save" data-plan="${planId}">Добавить в день</button></div>`);
+}
+
+async function saveAdhoc(planId){
+  const plan=planById(planId);
+  if(!plan){ closeSheet(); return; }
+  const street=adh.street.trim();
+  if(!street){ showAlert('Адрес','Введите улицу и номер дома.'); return; }
+  const st=newStore({legalName:adh.name.trim()||street, street, postalCode:adh.postalCode.trim(),
+    city:(adh.city||'Wien').trim(), orderEveryDays:14, visitMinutes:40});
+  st.isActive=!!adh.save;
+  st.oneOff=!adh.save;
+  state.stores.push(st);
+  showBusy('Ищу адрес на карте…');
+  const c=await geocode(st.street, st.postalCode, st.city);
+  hideBusy();
+  if(c){ st.latitude=c.lat; st.longitude=c.lng; }
+  addStopToPlan(plan, st.id);
+  plan.isCustom=true;
+  persist();
+  closeSheet();
+  render();
+  if(!c) showAlert('Адрес','Адрес добавлен в день, но точка на карте не найдена. Проверьте улицу и индекс в карточке магазина.');
+}
+
+function stopRowHTML(x, plan){
+  const st=storeMap().get(x.storeId);
+  const name=st ? storeName(st) : '—';
+  const addr=st ? addressLine(st) : '';
+  const comment=st && st.wishes ? `<div class="cap" style="margin-top:4px;white-space:pre-line">${esc(st.wishes)}</div>` : '';
+  const navs=st ? `<div class="navlinks"><a href="${gmapsDir(st)}" target="_blank" rel="noopener">${t('navG')}</a>`
+    + `<a href="${wazeUrl(st)}" target="_blank" rel="noopener">${t('navW')}</a>`
+    + (st.phone ? `<a href="tel:${esc(telDigits(st.phone))}">${esc(st.phone)}</a>` : '') + `</div>` : '';
+  const saveBtn = st && st.oneOff ? `<div style="margin-top:8px"><button class="blue-btn" style="font-size:15px" data-act="oneoff-save" data-store="${st.id}">Сохранить в магазины</button></div>` : '';
+  const refused = x.status==='none' && (x.note||'').startsWith('отказ');
+  let result;
+  if(x.status){
+    const badge = x.status==='order'
+      ? `<span class="badge order">${t('order')} · ${fmtMoney(x.amount)}</span>`
+      : `<span class="badge none">${refused ? t('refusal') : t('none')}</span>`;
+    result = `<div class="row-between" style="margin-top:8px;flex-wrap:wrap;gap:8px"><span>${badge}</span>`
+      + `<span style="display:flex;gap:14px;flex-wrap:wrap">`
+      + (refused ? `<button class="blue-btn bold" data-act="plan-repeat" data-plan="${plan.id}" data-id="${x.id}">${t('repeat')}</button>` : '')
+      + `<button class="blue-btn" data-act="plan-reset" data-plan="${plan.id}" data-id="${x.id}">${t('clearMark')}</button></span></div>`;
+  } else {
+    result = `<div class="resrow"><input id="amt-${x.id}" class="amt" type="text" inputmode="decimal" value="0">`
+      + `<button class="res-btn green" data-act="plan-res" data-plan="${plan.id}" data-id="${x.id}" data-status="order">${t('order')}</button>`
+      + `<button class="res-btn red" data-act="plan-res" data-plan="${plan.id}" data-id="${x.id}" data-status="refusal">${t('refusal')}</button>`
+      + `<button class="res-btn" data-act="plan-move" data-plan="${plan.id}" data-id="${x.id}">${t('move')}</button></div>`;
+  }
+  return `<div class="swipe-wrap"><div class="swipe-del"><button data-act="plan-remove" data-plan="${plan.id}" data-id="${x.id}">${t('remove')}</button></div>`
+    + `<div class="swipe-row"><span class="handle" data-drag="${x.id}" data-plan="${plan.id}" aria-label="перетащить">≡</span>`
+    + `<div class="bold" style="font-size:18px;padding-right:30px">${esc(name)}</div>`
+    + (addr ? `<div class="sub">${esc(addr)}</div>` : '') + comment + navs + saveBtn + result + `</div></div>`;
+}
+
+Object.assign(ACTS, {
+  'adhoc-open'(el){ openAdhocSheet(el.dataset.plan); },
+  'adhoc-save'(el){ saveAdhoc(el.dataset.plan); },
+  'oneoff-save'(el){
+    const st=storeMap().get(el.dataset.store);
+    if(st){ st.isActive=true; st.oneOff=false; persist(); render(); }
+  }
+});
+
 document.addEventListener('click', e=>{
   const el = e.target.closest && e.target.closest('[data-act]');
   if(!el || el.disabled) return;
@@ -3798,6 +3905,7 @@ function fitToKeyboard(){
   const vv=window.visualViewport;
   if(!vv) return;
   const kb=Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+  if(kb===0 && (window.scrollY || vv.offsetTop)) window.scrollTo(0,0);
   document.documentElement.style.setProperty('--kb', kb+'px');
   document.documentElement.style.setProperty('--avail', vv.height+'px');
 }
