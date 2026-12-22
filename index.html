@@ -2425,6 +2425,7 @@ function rootObj(path){
     : root==='bdr' ? bdr
     : root==='adh' ? adh
     : root==='rp' ? rp
+    : root==='mv' ? mv
     : root==='sf' ? sf
     : root==='plan' ? currentPlan()
     : null;
@@ -2887,7 +2888,7 @@ function planScreenHTML(){
   const day=ui.planDay, today=todayVienna();
   const plan=state.plans.find(p=>p.day===day);
   const off=offOn(day);
-  const head=`<header class="header"><h1>${t('plan')}</h1><div style="display:flex;gap:8px;align-items:center">`
+  const head=`<header class="header"><h1 data-act="plan-tap" style="cursor:pointer">${t('plan')}</h1><div style="display:flex;gap:8px;align-items:center">`
     + `<button class="chip" data-act="plan-view" data-view="week">${t('week')}</button>`
     + `<button class="chip on" data-act="plan-build">${t('build')}</button></div></header>`;
   const bar=`<div class="planbar"><button class="navbtn" data-act="plan-shift" data-delta="-1" aria-label="назад">‹</button>`
@@ -2914,6 +2915,7 @@ function planScreenHTML(){
         : (weekend ? '' : `<div class="empty" style="padding:20px"><p>${t('noVisits')}</p></div>`))
       + `<div style="display:flex;gap:10px;justify-content:center;margin:16px;flex-wrap:wrap">`
       + `<button class="btn-primary" data-act="plan-add" data-day="${day}">${t('addStore')}</button>`
+      + (stops.length ? `<button class="btn-plain" data-act="plan-move-day">Перенести день</button>` : '')
       + `<button class="btn-plain" data-act="plan-mark" data-title="Выходной">${t('markOff')}</button>`
       + `<button class="btn-plain" data-act="plan-mark" data-title="Отпуск">${t('markVac')}</button></div>`;
   }
@@ -2944,7 +2946,7 @@ function stopRowHTML(x, plan){
 }
 function planWeekHTML(){
   const mon=weekStart(ui.planDay), today=todayVienna();
-  const head=`<header class="header"><h1>${t('plan')}</h1><div style="display:flex;gap:8px">`
+  const head=`<header class="header"><h1 data-act="plan-tap" style="cursor:pointer">${t('plan')}</h1><div style="display:flex;gap:8px">`
     + `<button class="chip on" data-act="plan-view" data-view="day">${t('day')}</button>`
     + `<button class="chip" data-act="plan-build">${t('build')}</button></div></header>`;
   const bar=`<div class="planbar"><button class="navbtn" data-act="plan-shift" data-delta="-1">‹</button>`
@@ -3879,6 +3881,100 @@ Object.assign(ACTS, {
     const st=storeMap().get(el.dataset.store);
     if(st){ st.isActive=true; st.oneOff=false; persist(); render(); }
   }
+});
+
+
+/* ==================================================================
+   Версия 30: быстрый возврат к сегодня и перенос всего дня
+   ================================================================== */
+const mv = {date:''};
+const mvCtx = {from:null};
+let lastPlanTap = 0;
+
+function planDoubleTap(){
+  const now=Date.now();
+  if(now-lastPlanTap<450){
+    lastPlanTap=0;
+    ui.planDay=todayVienna();
+    ui.planView='day';
+    render();
+    $('#content').scrollTop=0;
+  } else {
+    lastPlanTap=now;
+  }
+}
+
+function openMoveDaySheet(fromDay){
+  mvCtx.from=fromDay;
+  mv.date=addDays(fromDay, 1);
+  openSheet(moveDayHTML);
+}
+function moveDayHTML(){
+  const today=todayVienna(), off=offDays();
+  const days=sortedPlans().filter(p=>p.day>=today && p.day!==mvCtx.from && !off.has(p.day));
+  return `<div class="sheet-h"><button class="blue-btn" data-act="close-sheet" style="font-weight:400">${t('close')}</button>`
+    + `<span>Перенести день</span><span></span></div>`
+    + (days.length ? `<div class="section-h">В существующий день (добавятся магазины)</div><div class="group" style="margin:0 16px">`
+      + days.map(p=>`<button class="row-link" data-act="moveday-to" data-day="${p.day}">${esc(dayTitle(p.day))} <span class="cap">· ${p.stops.length}</span></button>`).join('')
+      + `</div>` : '')
+    + `<div class="section-h">Или на дату</div><div class="group" style="margin:0 16px">`
+    + `<div class="field"><label>${t('date')}</label><input type="date" data-model="mv.date" data-kind="date" value="${mv.date}"></div>`
+    + `<button class="row-link blue-btn bold" style="text-align:center" data-act="moveday-to">Перенести</button></div>`;
+}
+
+function moveDayTo(day){
+  const from=mvCtx.from, today=todayVienna();
+  if(!from) { closeSheet(); return; }
+  if(!day || day===from){ showAlert('Перенос дня','Выберите другой день.'); return; }
+  if(day<today){ showAlert('Перенос дня','Нельзя перенести план в прошедший день.'); return; }
+  if(offDays().has(day)){ showAlert('Перенос дня','На этот день стоит пропуск.'); return; }
+  const src=state.plans.find(p=>p.day===from);
+  if(!src){ closeSheet(); return; }
+  const dst=state.plans.find(p=>p.day===day);
+  let moved=[];
+  if(!dst){
+    src.day=day;
+    src.isCustom=true;
+    applyPlan(src,false);
+    moved=src.stops.filter(x=>x.status);
+  } else {
+    const have=new Set(dst.stops.map(x=>x.storeId));
+    const dups=src.stops.filter(x=>have.has(x.storeId));
+    if(dups.some(x=>x.status)){
+      showAlert('Перенос дня','В этом дне есть магазин с отмеченным результатом, который уже стоит в целевом дне. Сначала уберите его из одного из дней.');
+      return;
+    }
+    const add=src.stops.filter(x=>!have.has(x.storeId));
+    dst.stops=dst.stops.concat(add);
+    reindex(dst);
+    dst.isCustom=true;
+    applyPlan(dst,false);
+    moved=add.filter(x=>x.status);
+    state.plans=state.plans.filter(p=>p!==src);
+    if(dups.length) showAlert('Перенос дня', `Пропущено повторов: ${dups.length} (они уже стояли в этом дне).`);
+  }
+  /* Отмеченные визиты переезжают на новую дату вместе с днём */
+  const movedIds=new Set(moved.map(x=>x.id));
+  for(const st of state.stores) for(const v of st.visits) if(v.stopId && movedIds.has(v.stopId)) v.date=day;
+  for(const st of state.stores) recomputeLast(st);
+  ui.planDay=day;
+  ui.planView='day';
+  ui.tab='plan';
+  persist();
+  closeSheet();
+  render();
+}
+
+Object.assign(ACTS, {
+  tab(el){
+    const id=el.dataset.tab;
+    if(id==='plan' && ui.tab==='plan'){ planDoubleTap(); return; }
+    ui.tab=id; ui.select=false; ui.selected=new Set();
+    render(); $('#content').scrollTop=0;
+  },
+  'plan-tap'(){ planDoubleTap(); },
+  'plan-move-day'(){ openMoveDaySheet(ui.planDay); },
+  'moveday-to'(el){ moveDayTo(el.dataset.day || mv.date); }
 });
 
 document.addEventListener('click', e=>{
