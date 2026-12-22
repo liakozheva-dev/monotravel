@@ -3977,6 +3977,59 @@ Object.assign(ACTS, {
   'moveday-to'(el){ moveDayTo(el.dataset.day || mv.date); }
 });
 
+
+/* ==================================================================
+   Версия 31: обмен планами двух дней (магазины внутри не меняются)
+   ================================================================== */
+function setVisitDatesForPlan(plan){
+  const ids=new Set(plan.stops.filter(x=>x.status).map(x=>x.id));
+  for(const st of state.stores) for(const v of st.visits) if(v.stopId && ids.has(v.stopId)) v.date=plan.day;
+}
+function swapPlanDaysWith(day){
+  const from=mvCtx.from, today=todayVienna();
+  if(!from || !day || day===from) return;
+  const a=state.plans.find(p=>p.day===from);
+  const b=state.plans.find(p=>p.day===day);
+  if(!a || !b){ showAlert('Поменять местами','Нужны планы на оба дня.'); return; }
+  if(from<today || day<today){ showAlert('Поменять местами','Нельзя менять местами прошедшие дни.'); return; }
+  const off=offDays();
+  if(off.has(from) || off.has(day)){ showAlert('Поменять местами','Один из дней помечен как выходной или отпуск.'); return; }
+  a.day=day;
+  b.day=from;
+  applyPlan(a,false);
+  applyPlan(b,false);
+  setVisitDatesForPlan(a);
+  setVisitDatesForPlan(b);
+  for(const st of state.stores) recomputeLast(st);
+  ui.planDay=today;
+  ui.planView='day';
+  ui.tab='plan';
+  persist();
+  closeSheet();
+  render();
+}
+function moveDayHTML(){
+  const today=todayVienna(), off=offDays();
+  const planDays=sortedPlans().filter(p=>p.day>=today && p.day!==mvCtx.from && !off.has(p.day) && p.stops.length);
+  const freeDays=sortedPlans().filter(p=>p.day>=today && p.day!==mvCtx.from && !off.has(p.day));
+  const fromHasPlan = state.plans.some(p=>p.day===mvCtx.from && p.stops.length);
+  return `<div class="sheet-h"><button class="blue-btn" data-act="close-sheet" style="font-weight:400">${t('close')}</button>`
+    + `<span>План дня</span><span></span></div>`
+    + (fromHasPlan && planDays.length
+      ? `<div class="section-h">Поменять местами (магазины останутся внутри своих дней)</div><div class="group" style="margin:0 16px">`
+        + planDays.map(p=>`<button class="row-link" data-act="swap-day" data-day="${p.day}">${esc(dayTitle(p.day))} <span class="cap">· ${p.stops.length}</span></button>`).join('')
+        + `</div>` : '')
+    + `<div class="section-h">Перенести весь день (добавится к плану той даты)</div>`
+    + (freeDays.length ? `<div class="group" style="margin:0 16px">`
+      + freeDays.map(p=>`<button class="row-link" data-act="moveday-to" data-day="${p.day}">${esc(dayTitle(p.day))} <span class="cap">· ${p.stops.length}</span></button>`).join('')
+      + `</div>` : '')
+    + `<div class="group" style="margin:12px 16px"><div class="field"><label>${t('date')}</label><input type="date" data-model="mv.date" data-kind="date" value="${mv.date}"></div>`
+    + `<button class="row-link blue-btn bold" style="text-align:center" data-act="moveday-to">Перенести на эту дату</button></div>`;
+}
+Object.assign(ACTS, {
+  'swap-day'(el){ swapPlanDaysWith(el.dataset.day); }
+});
+
 document.addEventListener('click', e=>{
   const el = e.target.closest && e.target.closest('[data-act]');
   if(!el || el.disabled) return;
